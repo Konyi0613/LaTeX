@@ -1,0 +1,319 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage{bbding,combelow,textcomp,amsfonts,amsthm,amsmath,amssymb,mathtools,graphicx,color,hyperref,etoolbox}
+\usepackage[utf8x]{inputenc}
+\usepackage[lined,boxed,commentsnumbered]{algorithm2e}
+
+\newtoggle{story}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Customisation options --- update as necessary
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%% Course details: title, semester, instructors
+
+\newcommand{\courseTitle}{Probabilistic Combinatorics (Math 5390)}
+\newcommand{\semester}{Fall 2026}
+\newcommand{\instructorA}{Shagnik Das}
+\newcommand{\instructorB}{}
+
+%% Sheet number
+
+\newcommand{\sheetNumber}{4}
+
+
+%% Submission details
+
+\newcommand{\dueDate}{12:20, Dec 4th.}
+\newcommand{\lateWarning}{Late submissions will receive no credit.}
+
+
+%% Display irrelevant footnotes?  \toggletrue for yes, \togglefalse for no
+
+\toggletrue{story}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% End of customisation options
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\pdfpagewidth 8.5in
+\pdfpageheight 11in
+\topmargin -1in
+\headheight 0in
+\headsep 0in
+\textheight 8.5in
+\textwidth 6.5in
+\oddsidemargin 0in
+\evensidemargin 0in
+\headheight 77pt
+\headsep 0in
+\footskip .75in
+
+\makeatletter
+\newcommand{\buildtitle}[4]{
+\begin{flushleft}
+{\large
+#1
+\hfill{}
+#2
+\par
+#3
+}
+\end{flushleft}
+\vskip 4pt
+\begin{center}
+{\large\bfseries#4\par}
+\end{center}
+\bigskip
+}
+\makeatother
+
+\renewcommand{\thesection}{\normalsize\arabic{section}}
+
+\renewcommand{\deg}{\textrm{deg}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\ceil}[1]{\left \lceil #1 \right \rceil}
+
+\newcommand{\hint}{\begin{flushright} [Hint at \url{\hintURL}.] \end{flushright}}
+
+\newcommand{\card}[1]{\left| #1 \right|}
+\newcommand{\mb}[1]{\mathbb{#1}}
+\newcommand{\mc}[1]{\mathcal{#1}}
+
+
+\newcommand{\story}[1]{\iftoggle{story}{\footnote{#1}}{}}
+\newcommand{\storymark}[1][42]{\iftoggle{story}{\footnotemark[#1]}{}}
+\newcommand{\storytext}[2][42]{\iftoggle{story}{\footnotetext[#1]{#2}}{}}
+
+\newcommand{\bonus}[2]{\paragraph{Bonus (#1 pt\ifstrequal{#1}{1}{}{s})} #2}
+
+\newenvironment{solution}[1][]{\begin{proof}[Solution #1]}{\end{proof}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\vbl}{\mathrm{vbl}}
+
+
+\begin{document}
+
+
+\buildtitle{\courseTitle{}}{\semester}{\instructorA{} \hfill \instructorB{}}{Exercise Sheet \sheetNumber{}}
+
+\vspace{-0.2in}
+
+\begin{center}
+
+{\bf Due date: \dueDate \\ \lateWarning}
+
+\end{center}
+
+\noindent You and your partner should try to solve all of the exercises below, and then submit a total of two solutions to be graded --- each problem is worth $10$ points. Both partners should author one solution each, making clear who wrote which solution, but you will earn credit for both solutions. Make sure to clearly justify your answers, defining everything precisely and stating any results you are using. You should then submit your solutions on NTU COOL, either as a typed PDF or a clear picture or scan of your handwritten answers.
+
+\medskip
+\noindent\textbf{The $k$-SAT problem (Exercises 2 and 5).} Let $x_1,\dots,x_n$ be Boolean variables, each taking the value \texttt{true} or \texttt{false}; an \emph{assignment} (or \emph{input}) gives a value to every variable.
+\begin{itemize}
+	\item A \emph{literal} is a variable $x_i$ or its negation $\neg x_i$. The literal $x_i$ is true iff $x_i=\texttt{true}$, and $\neg x_i$ is true iff $x_i=\texttt{false}$.
+	\item A \emph{$k$-clause} is an OR of $k$ literals on $k$ distinct variables, e.g.\ $C=x_1\vee\neg x_3\vee x_4$ for $k=3$. It is true iff at least one of its literals is true. So it is false iff all its literals are false, which happens for exactly one of the $2^k$ assignments of its $k$ variables (here $x_1=\texttt{false}$, $x_3=\texttt{true}$, $x_4=\texttt{false}$).
+	\item A \emph{$k$-SAT formula} is an AND of $k$-clauses, $f=C_1\wedge C_2\wedge\dots\wedge C_m$. It is \emph{satisfiable} if some assignment makes every clause true; such an assignment is a \emph{satisfying input}.
+	\item A variable $x$ \emph{appears in} (or \emph{is contained in}) a clause $C$ if $x$ or $\neg x$ is one of its literals.
+\end{itemize}
+For example, the $2$-SAT formula $(x\vee y)\wedge(x\vee\neg y)\wedge(\neg x\vee y)\wedge(\neg x\vee\neg y)$ is unsatisfiable, since each of the $4$ assignments of $(x,y)$ makes exactly one clause false; each variable appears in $4$ clauses, so $f(2)\le 3$ in the notation of Exercise 2. The $k$-SAT problem asks, given $f$, whether it is satisfiable, and if so to find a satisfying input. Graphs and formulas are finite throughout.
+
+\paragraph{Exercise 1}  Let $G$ be a graph, and suppose every vertex $v \in V(G)$ is assigned a list $L(v)$ of at least $10d$ colours, for some $d \ge 1$. Show that if, for every vertex $v$ and colour $c \in L(v)$, there are at most $d$ neighbours $u$ of $v$ such that $c \in L(u)$ as well, then there is a proper colouring $\varphi$ of the vertices of $G$ such that $\varphi(v) \in L(v)$ for every vertex $v$.
+
+\begin{solution}
+Number the vertices $V(G)=\{v_1,\dots,v_n\}$. Let $\ell\coloneqq\lceil10d\rceil$, and for each $i$ choose a sublist $L_i\subseteq L(v_i)$ with $|L_i|=\ell$. The hypothesis still holds for the $L_i$: for $c\in L_i$, every neighbour $v_j$ with $c\in L_j$ also has $c\in L(v_j)$, so there are at most $d$ of them. A proper colouring with $\varphi(v_i)\in L_i$ also has $\varphi(v_i)\in L(v_i)$.
+
+\emph{Random colouring.} Each $v_i$ picks $\varphi(v_i)\in L_i$ uniformly at random, independently. For $i<j$ with $v_iv_j\in E(G)$ and a colour $c\in L_i\cap L_j$ let
+\[
+	A_{ij,c} \coloneqq \{\varphi(v_i)=\varphi(v_j)=c\}, \qquad \Prob(A_{ij,c}) = \frac{1}{\ell^2} \eqqcolon p .
+\]
+Since $i<j$, each edge and colour gives exactly one event. $\varphi$ is proper iff no $A_{ij,c}$ occurs: if $\varphi(v_i)=\varphi(v_j)=c$ for an edge $v_iv_j$ with $i<j$, then $c\in L_i\cap L_j$, so $A_{ij,c}$ occurs.
+
+\emph{Dependency digraph.} $A_{ij,c}$ is determined by $\varphi(v_i),\varphi(v_j)$, so it is mutually independent of all $A_{i'j',c'}$ with $\{i',j'\}\cap\{i,j\}=\varnothing$. Join $A_{ij,c}$ to every other event $A_{i'j',c'}$ with $\{i',j'\}\cap\{i,j\}\ne\varnothing$. Fix an index $a$. An event whose index pair contains $a$ is determined by the other index $b$ and its colour $c'$, so
+\[
+	\begin{aligned}
+		\#\{\text{events containing } a\}
+		&= \#\{(b,c') : v_b\in N(v_a),\ c'\in L_a\cap L_b\} \\
+		&= \sum_{c'\in L_a}\#\{b : v_b\in N(v_a),\ c'\in L_b\}
+		\le \sum_{c'\in L_a} d = \ell d .
+	\end{aligned}
+\] Applying this to $a=i$ and $a=j$, and noting that $A_{ij,c}$ itself is counted in both, the out-degree is $D\le2\ell d-2$. Hence
+\[
+	ep(D+1) \le e\cdot\frac{1}{\ell^2}\cdot2\ell d = \frac{2ed}{\ell} \le \frac{2e}{10} < 1 .
+\]
+By the symmetric LLL, with positive probability no $A_{ij,c}$ occurs. So some $\varphi$ is a proper colouring with $\varphi(v_i)\in L_i\subseteq L(v_i)$ for every $i$.
+\end{solution}
+
+\paragraph{Exercise 2}  Let $f(k)$ denote the maximum $s$ such that any $k$-SAT formula in which every variable appears in at most $s$ clauses is satisfiable.
+\begin{itemize}
+	\item[(a)] Show that $f(k) \ge \left \lfloor \frac{2^k}{ke} \right \rfloor$.
+	\item[(b)] Construct an unsatisfiable $k$-SAT formula that shows $f(k) = O \left( \frac{2^k \log^2 k}{k} \right)$.
+\end{itemize}
+
+\begin{solution}[(a)]
+Let $s\coloneqq\lfloor 2^k/(ke)\rfloor$, and let $\Phi$ be a $k$-SAT formula in which each variable lies in at most $s$ clauses. We may assume $s\ge1$, since otherwise $\Phi$ has no clauses. Assign each variable \texttt{true}/\texttt{false} with probability $\frac12$ each, independently. For a clause $C$ let $A_C\coloneqq\{C \text{ is false}\}$. $C$ is false iff each of its $k$ literals, on $k$ distinct variables, is false, so $\Prob(A_C)=2^{-k}\eqqcolon p$.
+
+$A_C$ is determined by the variables of $C$, so it is mutually independent of the family of events $A_{C'}$ for which $C'$ shares no variable with $C$. Each of the $k$ variables of $C$ lies in at most $s-1$ clauses other than $C$, so $C$ shares a variable with at most $D\le k(s-1)$ other clauses. Then
+\[
+	ep(D+1) \le e\,2^{-k}\bigl(k(s-1)+1\bigr) \le e\,2^{-k}ks \le e\,2^{-k}\cdot k\cdot\frac{2^k}{ke} = 1 .
+\]
+By the symmetric LLL, with positive probability no clause is false, so $\Phi$ is satisfiable. Hence $f(k)\ge\lfloor 2^k/(ke)\rfloor$.
+\end{solution}
+
+\begin{solution}[(b)]
+\emph{Step 1: trees give formulas.} Let $T$ be a finite rooted tree in which every internal node has two children, one marked $0$ and one marked $1$. Suppose
+\begin{itemize}
+	\item[(T1)] every leaf has depth $\ge k$, and
+	\item[(T2)] every internal node $v$ has at most $s$ leaves $w$ below it with $\mathrm{dist}(v,w)\le k$.
+\end{itemize}
+Give each internal node $v$ its own variable $x_v$. For a leaf $w$, let $u_1,\dots,u_k$ be its $k$ nearest ancestors, which exist by (T1). Let $C_w$ be the clause containing, for each $i$, the literal $x_{u_i}$ if the path to $w$ leaves $u_i$ through its $0$-child, and $\neg x_{u_i}$ if through its $1$-child. So the literals of $C_w$ are exactly the ones made false by ``following the path to $w$''. Let $\Phi_T\coloneqq\bigwedge_w C_w$, a $k$-SAT formula.
+\begin{itemize}
+	\item \emph{$\Phi_T$ is unsatisfiable.} Given an assignment $\alpha$, start at the root and at each internal node $v$ move to the child marked $\alpha(x_v)$, until a leaf $w$ is reached. At every ancestor $u_i$ of $w$ the path went to the child marked $\alpha(x_{u_i})$, so every literal of $C_w$ is false under $\alpha$, and $\alpha$ falsifies $C_w$.
+	\item \emph{Occurrences.} $x_v$ lies in $C_w$ iff $v$ is one of the $k$ nearest ancestors of $w$, i.e.\ iff $w$ is below $v$ with $\mathrm{dist}(v,w)\le k$. By (T2), $x_v$ lies in at most $s$ clauses.
+\end{itemize}
+So $f(k)<s$. It remains to build $T$ with $s=O(2^k\log^2k/k)$.
+
+\emph{Step 2: the tree.} Let $k$ be large and set
+\[
+	L\coloneqq\lceil\log_2 k\rceil, \qquad r\coloneqq\Bigl\lceil\frac{L\,2^L\ln k}{k}\Bigr\rceil, \qquad q\coloneqq\frac{r}{2^L}, \qquad \tau\coloneqq\Bigl\lceil\frac kL\Bigr\rceil, \qquad b_t\coloneqq k+tL \ (0\le t\le\tau).
+\]
+Then $k\le 2^L<2k$, so $q\ge \frac{L\ln k}{k}$ and $r\le 2L\ln k+1\le 2^L$ for large $k$. Build $T$ from the root downwards, with full binary branching at every internal node. All nodes at depths not in $\{b_0,\dots,b_\tau\}$ are internal. At the depths $b_t$ we use \emph{group roots}: for $t=0$, all nodes at depth $k-L$; for $1\le t\le\tau$, the internal nodes at depth $b_{t-1}$. Each group root $u$ has $2^L$ descendants at depth $b_t$.
+\begin{itemize}
+	\item For $t<\tau$: exactly $r$ of these $2^L$ descendants (any $r$) are leaves, and the other $2^L-r$ are internal.
+	\item For $t=\tau$: all of them are leaves.
+\end{itemize}
+$T$ is finite, every internal node has two children, and all leaves lie at depths $b_t\ge k$, so (T1) holds.
+
+\emph{Step 3: checking (T2).} Fix an internal node $v$ at depth $j$. The leaves below $v$ within distance $k$ lie at depths $b_t\in(j,j+k]$.
+
+\emph{(i) Depths $b_t$ with $t<\tau$.} Every ancestor at depth $b_t-L$ of a node at depth $b_t$ is internal, hence a group root. If $j\le b_t-L$, the descendants of $v$ at depth $b_t$ lie below at most $2^{b_t-L-j}$ group roots, each with $r$ leaves at depth $b_t$. If $j>b_t-L$, they all lie below the single group root that is $v$'s ancestor at depth $b_t-L$. Either way,
+\[
+	\#\{\text{leaves at depth } b_t \text{ below } v\} \le r\,2^{\max(0,\,b_t-L-j)} .
+\]
+At most one $t$ has $j<b_t<j+L$, as the $b_t$ are $L$ apart. The exponents $b_t-L-j\ge0$ are $\le k-L$ and pairwise differ by multiples of $L$, so their powers of $2$ sum to at most $2^{k-L}(1+2^{-L}+2^{-2L}+\cdots)\le 2^{k-L+1}$. Hence these depths contribute at most
+\[
+	r\bigl(1+2^{k-L+1}\bigr) = r + 2q\,2^k .
+\]
+
+\emph{(ii) Depth $b_\tau$.} Since $b_\tau=k+\tau L\ge 2k$, this depth matters only if $j\ge b_\tau-k\ge k$. Let $t_1\coloneqq\min\{t:b_t>j\}\ge1$, so $b_{t_1}-j\le L$, and put $\Delta\coloneqq b_\tau-j\le k$.
+\begin{itemize}
+	\item If $t_1=\tau$, then $v$ has at most $2^\Delta\le 2^L<2k$ descendants at depth $b_\tau$.
+	\item If $t_1<\tau$, let $I_t$ be the number of internal descendants of $v$ at depth $b_t$. Then $I_{t_1}\le 2^{b_{t_1}-j}$ and $I_{t+1}=(2^L-r)I_t$ for $t_1\le t<\tau-1$. The number of leaves at depth $b_\tau$ is $2^LI_{\tau-1}\le 2^{\Delta}(1-q)^{\tau-1-t_1}$. From $\Delta\le L+(\tau-t_1)L$ we get $\tau-1-t_1\ge \Delta/L-2$. Since $1-q\le e^{-q}$ and $2e^{-q/L}>1$,
+	\[
+		2^\Delta(1-q)^{\tau-1-t_1} \le e^{2q}\bigl(2e^{-q/L}\bigr)^{\Delta} \le e^{2q}\bigl(2e^{-q/L}\bigr)^{k} = e^{2q}\,2^k e^{-qk/L} \le \frac{e^2\,2^k}{k},
+	\]
+	using $qk/L\ge\ln k$.
+\end{itemize}
+
+\emph{Conclusion.} Every internal node sees at most
+\[
+	s \coloneqq r + 2q\,2^k + 2k + \frac{e^2 2^k}{k}
+\]
+leaves within distance $k$. Here $r=O(\log^2k)$ and $q\le \frac{L\ln k}{k}+2^{-L}\le\frac{L\ln k+1}{k}$ with $L=O(\log k)$, so $s=O\bigl(2^k\log^2k/k\bigr)$. By Step 1, $\Phi_T$ is an unsatisfiable $k$-SAT formula in which every variable lies in at most $s$ clauses. Hence $f(k)<s=O\bigl(\frac{2^k\log^2k}{k}\bigr)$.
+\end{solution}
+
+\paragraph{Exercise 3}  Let $G$ be a graph with a vertex colouring $\varphi: V(G) \to [r]$. We say a path $P = v_1 v_2 \hdots v_{2k-1} v_{2k}$ of even order is \emph{periodic} if $\varphi(v_j) = \varphi(v_{j+k})$ for every $1 \le j \le k$. Prove that there is some constant $r$ such that every graph $G$ with maximum degree $5$ has an $r$-colouring in which there are no periodic paths of even order.
+
+\begin{solution}
+We show that $r\coloneqq272$ works. Let $\Delta\coloneqq5$, so $4e\Delta^2=100e<272$. Colour each vertex uniformly from $[r]$, independently. For a path $P$ of order $2k$ (a set of $2k$ distinct vertices with a path order, $k\ge1$) let $A_P\coloneqq\{P\text{ is periodic}\}$. Reversing $P$ gives the same conditions $\varphi(v_j)=\varphi(v_{j+k})$, so $A_P$ depends only on the path, not its direction. The $k$ conditions $\varphi(v_j)=\varphi(v_{j+k})$ concern disjoint pairs of independent colours, and each holds with probability $\frac1r$, so
+\[
+	\Prob(A_P)=r^{-k}.
+\]
+
+\emph{Counting paths.} A path of order $m$ through a fixed vertex $v$ is given by a sequence $(u_1,\dots,u_m)$ with $u_i=v$ for some $i$. There are $m$ choices of $i$, and then each of the other $m-1$ vertices, listed outwards from $v$, is a neighbour of the previous one, with $\le\Delta$ choices. So at most $m\Delta^{m-1}$ paths of order $m$ contain $v$.
+
+\emph{Dependency digraph.} $A_P$ is determined by the colours on $V(P)$, so it is mutually independent of $\{A_Q:V(Q)\cap V(P)=\varnothing\}$. Join $A_P$ to all $A_Q$, $Q\ne P$, with $V(Q)\cap V(P)\neq\varnothing$. By the count above, for $|P|=2k$ and each $j\ge1$, $A_P$ has at most $2k\cdot 2j\,\Delta^{2j-1}$ out-neighbours $A_Q$ with $|Q|=2j$.
+
+\emph{General LLL.} Put $x_Q\coloneqq x_j\coloneqq(2\Delta)^{-2j}\le\frac1{100}$ for $|Q|=2j$. Using $1-x\ge e^{-2x}$ for $x\in[0,\frac12]$ and $\sum_{j\ge1}j4^{-j}=\frac49$,
+\[
+	\prod_{(P,Q)\in E(\Gamma)}(1-x_Q) \ge \exp\Bigl(-2\sum_{j\ge1}4kj\,\Delta^{2j-1}(2\Delta)^{-2j}\Bigr) = \exp\Bigl(-\frac{8k}{\Delta}\sum_{j\ge1}j4^{-j}\Bigr) = e^{-\frac{32k}{9\Delta}} \ge e^{-k}.
+\]
+So for $|P|=2k$,
+\[
+	x_P\prod_{(P,Q)\in E(\Gamma)}(1-x_Q) \ge (2\Delta)^{-2k}e^{-k} = (4e\Delta^2)^{-k} = (100e)^{-k} \ge r^{-k} = \Prob(A_P).
+\]
+By the general LLL, with positive probability no $A_P$ occurs, i.e.\ some $272$-colouring has no periodic path of even order. The same argument works for maximum degree $\le 5$ as well.
+\end{solution}
+
+\paragraph{Exercise 4} Given a map $\chi: [n] \to \{-1,1\}$, we write $\chi(F) = \sum_{i \in F} \chi(i)$ for a subset $F \subseteq [n]$. Given a family $\mathcal{F} \subseteq 2^{[n]}$ of subsets, we write $\chi(\mathcal{F}) = \max_{F \in \mathcal{F}} |\chi(F)|$. The \emph{discrepancy} of $\mathcal{F}$ is defined as $\mathrm{disc}(\mathcal{F}) = \min_{\chi} \chi(\mathcal{F})$.
+\begin{itemize}
+	\item[(a)] Prove that if $|\mathcal{F}| = m$, we have $\mathrm{disc}(\mathcal{F}) \le \sqrt{2n\ln(2m)}$.
+	\item[(b)] Show that if every $i \in [n]$ is contained in at most $d$ subsets in $\mathcal{F}$, then we have $\mathrm{disc}(\mathcal{F}) \le 2d - 1$.
+\end{itemize}
+
+\begin{solution}[(a)]
+Let $\chi$ be uniformly random, i.e.\ the $\chi(i)$ are independent uniform $\pm1$ variables, and let $a\coloneqq\sqrt{2n\ln(2m)}$. For $F\in\mc F$ let $B_F\coloneqq\{|\chi(F)|\ge a\}$. If $F=\varnothing$ then $\chi(F)=0$ and $B_F=\varnothing$. Otherwise $\chi(F)$ is a sum of $|F|\le n$ independent uniform $\pm1$ variables. By the Chernoff bound, which is strict here because its proof uses $\cosh\lambda<e^{\lambda^2/2}$ for $\lambda\ne0$,
+\[
+	\Prob(B_F) < 2e^{-a^2/(2|F|)} \le 2e^{-a^2/(2n)} = 2e^{-\ln(2m)} = \frac1m .
+\]
+By the union bound, $\Prob\bigl(\bigcup_{F\in\mc F}B_F\bigr)<m\cdot\frac1m=1$. So some $\chi$ has $|\chi(F)|<a$ for every $F\in\mc F$, and $\mathrm{disc}(\mc F)\le\chi(\mc F)<\sqrt{2n\ln(2m)}$.
+\end{solution}
+
+\begin{solution}[(b)]
+Assume $d\ge1$. If $d=0$ all sets are empty and $\mathrm{disc}(\mc F)=0$. We move a point $x\in[-1,1]^n$, starting at $x=0$, until $x\in\{-1,1\}^n$. Call $i$ \emph{floating} if $|x_i|<1$ and \emph{fixed} otherwise. Call $F\in\mc F$ \emph{active} if it contains more than $d$ floating elements. We keep the invariant
+\[
+	\textstyle\sum_{i\in F}x_i = 0 \quad\text{for every active } F. \tag{$*$}
+\]
+At the start every coordinate floats, $x=0$, and ($*$) holds.
+
+\emph{One step.} Let $V$ be the set of floating indices, assumed nonempty, and $\mc A$ the set of active sets. Count the pairs $(i,F)$ with $i\in V$, $F\in\mc A$, $i\in F$ in two ways. Each active $F$ contains $\ge d+1$ floating elements, and each $i$ lies in $\le d$ sets, so
+\[
+	(d+1)|\mc A| \le \#\{(i,F)\} \le d|V|, \qquad\text{hence}\qquad |\mc A|<|V| .
+\]
+So the homogeneous linear system $\sum_{i\in F\cap V}y_i=0$ for $F\in\mc A$, in the unknowns $(y_i)_{i\in V}$, has fewer equations than unknowns and a solution $y\ne0$. Set $y_i=0$ for $i\notin V$. Replace $x$ by $x+\lambda y$, where $\lambda>0$ is the largest value with $x+\lambda y\in[-1,1]^n$. It exists because $y_i\ne0$ for some floating $i$, and then some floating coordinate reaches $\pm1$. Fixed coordinates do not move, sums over active sets do not change, and a set can only stop being active. So ($*$) still holds, and the number of floating indices drops by at least $1$. After at most $n$ steps every coordinate is fixed, and we set $\chi(i)\coloneqq x_i\in\{-1,1\}$.
+
+\emph{The bound.} Take $F\in\mc F$. Consider the moment $F$ stops being active, or the start if it is never active (then $|F|\le d$). At that moment $\sum_{i\in F}x_i=0$, by ($*$) or because $x=0$. Afterwards only the at most $d$ elements of $F$ that are floating at that moment change. Each such $x_i$ moves from a value in $(-1,1)$ to $\pm1$, a change of absolute value $<2$. Hence $|\chi(F)|<2d$, and since $\chi(F)$ is an integer, $|\chi(F)|\le2d-1$. Thus $\mathrm{disc}(\mc F)\le 2d-1$.
+\end{solution}
+
+\paragraph{Exercise 5} Suppose we have a $k$-SAT formula $f(x_1, x_2,\hdots, x_n)$ with $m$ clauses in which every variable is contained in at most $\frac{2^{k-4}}{k}$ clauses. Provide a randomised algorithm for finding a satisfying input for $f$, and prove that it runs in expected time that is polynomial in $m$.
+
+\begin{solution}
+This is the Moser--Tardos algorithm from the lecture, with ``monochromatic edge'' replaced by ``false clause''. Let $C_1,\dots,C_m$ be the clauses and $\vbl(C)$ the set of $k$ variables of $C$. Under an assignment $\alpha$, $C$ is \emph{violated} if all its literals are false. This determines $\alpha$ on $\vbl(C)$ completely, which is why no colour bit is needed below. Let $N(C)\coloneqq\{D:\vbl(D)\cap\vbl(C)\ne\varnothing\}$, with $C\in N(C)$. Each of the $k$ variables of $C$ lies in $\le 2^{k-4}/k$ clauses, so
+\[
+	|N(C)| \le k\cdot\frac{2^{k-4}}{k} = 2^{k-4}.
+\]
+If $2^{k-4}/k<1$, no variable lies in any clause, so $m=0$ and there is nothing to do.
+
+\emph{Algorithm.} \textsc{Solve}: pick a uniformly random $\alpha$; for $i=1,\dots,m$, if $C_i$ is violated, call \textsc{Fix}$(C_i)$; return $\alpha$. \textsc{Fix}$(C)$: resample the variables of $\vbl(C)$ uniformly and independently; while some $D\in N(C)$ is violated, call \textsc{Fix}$(D)$ for the one of smallest index. For the analysis only, the algorithm also writes a log:
+\begin{itemize}
+	\item a top-level call on $C_i$ writes $\texttt1$ and then $i-1$ in binary, $1+\lceil\log_2m\rceil$ bits;
+	\item a call on $D$ made inside a call on $C$ writes $\texttt1$ and then the position of $D$ in $N(C)$ ordered by index, $1+(k-4)$ bits;
+	\item every call writes $\texttt0$ when it returns.
+\end{itemize}
+
+\emph{Correctness.} If \textsc{Fix}$(C)$ turns $\alpha$ into $\alpha'$, then (i) no clause of $N(C)$ is violated by $\alpha'$, and (ii) every clause violated by $\alpha'$ is violated by $\alpha$, with $\alpha'=\alpha$ on its variables. (i) is the exit condition of the while loop. (ii) follows by induction on the number of calls inside the call. Let $\alpha_0$ be $\alpha$ after resampling $\vbl(C)$, and $\alpha_1,\dots,\alpha_r=\alpha'$ the assignments after the children. A clause $G$ violated by $\alpha_r$ is, by induction, violated by $\alpha_{r-1},\dots,\alpha_0$ with the same values on $\vbl(G)$. By (i), $G\notin N(C)$, so $\vbl(G)\cap\vbl(C)=\varnothing$ and $\alpha_0=\alpha$ on $\vbl(G)$. Consequently, when \textsc{Fix}$(C_i)$ returns in \textsc{Solve}, $C_i$ is satisfied by (i), and $C_1,\dots,C_{i-1}$ stay satisfied by (ii). So the output satisfies $f$, and there are at most $m$ top-level calls.
+
+\emph{The log determines the calls.} Let $T$ be the total number of calls, $E_s$ the clause of the $s$-th call, and $\mathrm{Log}_t$ the log right after the $t$-th record. Read $\mathrm{Log}_t$ from the left while tracking the running calls. If no call is running, the next record is top-level and has known length. Otherwise the next bit $\texttt0$ ends the innermost call, on $C$ say, and the next bit $\texttt1$ is followed by $k-4$ bits naming a clause of the known set $N(C)$. So $\mathrm{Log}_t$ determines $E_1,\dots,E_t$. It has at most $m$ top-level records, at most $t$ other records and at most $t$ zeros, so
+\[
+	|\mathrm{Log}_t| \le \ell(t) \coloneqq m\bigl(\lceil\log_2m\rceil+1\bigr)+t(k-2) .
+\]
+
+\emph{Probability of a fixed log.} Give each variable $x$ independent fair coins $X_{x,0},X_{x,1},\dots$: $X_{x,0}$ is its initial value and $X_{x,i}$ its value after the $i$-th resampling. This does not change the distribution of the run. Fix a string $\Lambda$ that is the $\mathrm{Log}_t$ of some run, and let $E_1,\dots,E_t$ be the clauses it determines. Let $j_x\coloneqq\#\{s\le t:x\in\vbl(E_s)\}$, so $\sum_xj_x=tk$. When call $s$ starts, $E_s$ is violated, so each $x\in\vbl(E_s)$ has the value that falsifies its literal. That value is the coin $X_{x,i}$ with $i=\#\{s'<s:x\in\vbl(E_{s'})\}$. Let
+\[
+	\begin{aligned}
+		A&\coloneqq\{T\ge t,\ \mathrm{Log}_t=\Lambda\}, \\
+		B&\coloneqq\{X_{x,i}\text{ takes the value forced by } \Lambda \text{ for all } x \text{ and } 0\le i<j_x\}.
+	\end{aligned}
+\]
+Then $A\subseteq B$, and $B$ prescribes $tk$ distinct independent fair coins, so $\Prob(A)\le\Prob(B)=2^{-tk}$.
+
+\emph{Expected running time.} There are fewer than $2^{\ell(t)+1}$ strings of length $\le\ell(t)$. With $M\coloneqq m(\lceil\log_2m\rceil+1)+1$,
+\[
+	\Prob(T\ge t) < 2^{\ell(t)+1}\,2^{-tk} = 2^{M-2t},
+\]
+so
+\[
+	\mathbb E[T]=\sum_{t\ge1}\Prob(T\ge t) \le \frac M2+\sum_{t>M/2}2^{M-2t} \le M+1 = O(m\log m).
+\]
+In particular $\Prob(T=\infty)\le\lim_t2^{M-2t}=0$. A run that never stops makes infinitely many calls, so the algorithm stops with probability $1$. A call resamples $k$ variables, and each pass of its while loop checks the $\le\min(m,2^{k-4})$ clauses of $N(C)$ in time $O(k)$ each. A call makes (number of children $+1$) passes, and these numbers sum to at most $2T$ over all calls. The initial assignment and the scan in \textsc{Solve} take $O(mk)$. The expected running time is therefore
+\[
+	O\bigl(mk + km\,\mathbb E[T]\bigr) = O(k\,m^2\log m),
+\]
+which is polynomial in $m$ (and in $k$).
+\end{solution}
+
+\newpage
+
+\section*{Hints}  The following QR codes contain hints for some of the homework exercises.  You should be able to decode them using any QR code scanner, including this one: \url{https://zxing.org/w/decode.jspx}.
+
+\paragraph{Exercise 4} Also available at \url{https://i.ibb.co/pBS5ZJtq/S04E4.png}.
+\end{document}

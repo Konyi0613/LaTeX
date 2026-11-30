@@ -1,0 +1,1031 @@
+\chapter{Kernel Logistic Regression}
+\lecture{21}{18 Nov.}{}
+
+\begin{prev}
+    The soft-margin SVM (\autoref{sec:soft-primal}) allows margin violations
+    \(\xi_n\) while penalizing them by \(C\); in the dual this is equivalent to
+    upper-bounding each \(\alpha_n\) by \(C\) (\autoref{sec:soft-dual}).
+\end{prev}
+
+At the end of the last chapter we noticed that the soft-margin objective,
+\(\frac{1}{2} \bm{w}^\top \bm{w}\) plus \(C\) times a sum of violations,
+looks like a regularizer plus an error. This chapter takes that resemblance
+seriously, in four steps.
+\begin{enumerate}
+    \item Written without the slack variables, the soft-margin SVM \emph{is}
+        an L2-regularized linear model, with a special error measure.
+    \item That error measure, the hinge error, is close to the cross-entropy
+        error of logistic regression, so the SVM is close to L2-regularized
+        logistic regression.
+    \item Logistic regression outputs probabilities and the SVM does not. We
+        can get probabilities from a kernel SVM by a second, tiny logistic
+        regression on top of it.
+    \item Better still, we can run logistic regression itself with a kernel.
+        The \emph{representer theorem} shows that this works for every
+        L2-regularized linear model.
+\end{enumerate}
+
+\section{Soft-Margin SVM as Regularized Model}\label{sec:svm-as-reg}
+
+\source{slides p.2--6}
+
+\subsection{Wrap-Up}
+
+The four SVM problems of the last three chapters, side by side:
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tabular}{@{}l@{\qquad}l@{}}
+        \textbf{Hard-Margin Primal} & \textbf{\hlr{Soft}-Margin Primal}\\[2pt]
+        \(\begin{aligned}
+            \min_{b, \bm{w}} \quad & \frac{1}{2} \bm{w}^\top \bm{w}\\
+            \text{s.t.} \quad & y_n (\bm{w}^\top \bm{z}_n + b) \ge 1
+        \end{aligned}\)
+        &
+        \(\begin{aligned}
+            \min_{b, \bm{w}, \bm{\xi}} \quad & \frac{1}{2} \bm{w}^\top \bm{w}
+                + \hlr{C \sum_{n=1}^N \xi_n}\\
+            \text{s.t.} \quad & y_n (\bm{w}^\top \bm{z}_n + b) \ge 1
+                \hlr{{} - \xi_n}, \ \hlr{\xi_n \ge 0}
+        \end{aligned}\)\\[22pt]
+        \textbf{Hard-Margin Dual} & \textbf{\hlr{Soft}-Margin Dual}\\[2pt]
+        \(\begin{aligned}
+            \min_{\bm{\alpha}} \quad & \frac{1}{2} \bm{\alpha}^\top
+                \mathrm{Q} \bm{\alpha} - \bm{1}^\top \bm{\alpha}\\
+            \text{s.t.} \quad & \bm{y}^\top \bm{\alpha} = 0\\
+            & 0 \le \alpha_n
+        \end{aligned}\)
+        &
+        \(\begin{aligned}
+            \min_{\bm{\alpha}} \quad & \frac{1}{2} \bm{\alpha}^\top
+                \mathrm{Q} \bm{\alpha} - \bm{1}^\top \bm{\alpha}\\
+            \text{s.t.} \quad & \bm{y}^\top \bm{\alpha} = 0\\
+            & 0 \le \alpha_n \le \hlr{C}
+        \end{aligned}\)
+    \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+Here \(\mathrm{Q}\) is the \(N \times N\) matrix with entries \(q_{n,m} = y_n
+y_m \bm{z}_n^\top \bm{z}_m\), which the kernel trick computes as \(y_n y_m
+K(\bm{x}_n, \bm{x}_m)\) (\autoref{alg:kernel-soft-svm}). The soft-margin
+versions differ from the hard-margin ones only in the red parts. They always
+have a solution, and they do not fit every noisy label, so they are the ones
+used in practice. Two well-known packages solve them: LIBLINEAR solves the
+linear SVM (\(\bm{z} = \bm{x}\)) directly in the primal, and LIBSVM solves
+the kernel SVM through the dual.
+
+\begin{moral}
+    \hlr{Soft}-margin preferred in practice;\\
+    linear: \textbf{LIBLINEAR}; non-linear: \textbf{LIBSVM}.
+\end{moral}
+
+\subsection{Slack Variables \texorpdfstring{\(\xi_n\)}{xi}}
+
+\begin{center}
+    \begin{minipage}[c]{0.56\textwidth}
+        \begin{itemize}
+            \item The slack variable \(\xi_n\) records the `\hlp{\textbf{margin
+                violation}}' of example \(n\).
+            \item The objective penalizes the total \hlp{\textbf{margin
+                violation}}:
+        \end{itemize}
+        \[
+            \begin{aligned}
+                \min_{b, \bm{w}, \bm{\xi}} \quad & \frac{1}{2} \bm{w}^\top
+                    \bm{w} + \hlr{C} \cdot \sum_{n=1}^N \hlp{\xi_n}\\
+                \text{s.t.} \quad & y_n (\bm{w}^\top \bm{z}_n + b) \ge 1 -
+                    \hlp{\xi_n}\\
+                & \text{and } \hlp{\xi_n} \ge 0 \text{ for all } n
+            \end{aligned}
+        \]
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.4\textwidth}
+        \centering
+        \softViolationPanel
+    \end{minipage}
+\end{center}
+
+The picture is the one of \autoref{sec:soft-geometry}: the grey strip is the
+fat boundary \(\abs{\bm{w}^\top \bm{z} + b} < 1\), and the arrow is the
+violation of the circle that lies inside it.
+
+In the last chapter \(\xi_n\) was a variable of the QP, and only at the
+optimum did it equal \(\max\bigl(0, 1 - y_n (\bm{w}^\top \bm{z}_n +
+b)\bigr)\). The same is true for \emph{any} fixed \((b, \bm{w})\): once the
+hyperplane is chosen, the best \(\xi_n\) is determined. On any \((b,
+\bm{w})\),
+\[
+    \hlp{\xi_n} = \text{margin violation} = \max\bigl( 1 - y_n (\bm{w}^\top
+    \bm{z}_n + b), 0 \bigr) ,
+\]
+which splits into two cases:
+\begin{itemize}
+    \item if \((\bm{x}_n, y_n)\) violates the margin, i.e.\ \(y_n
+        (\bm{w}^\top \bm{z}_n + b) < 1\), then \(\hlp{\xi_n} = 1 - y_n
+        (\bm{w}^\top \bm{z}_n + b)\), the amount by which its score falls
+        short of \(1\);
+    \item if \((\bm{x}_n, y_n)\) does not violate the margin, i.e.\ \(y_n
+        (\bm{w}^\top \bm{z}_n + b) \ge 1\), then \(\hlp{\xi_n} = 0\).
+\end{itemize}
+Substituting this \(\xi_n\) removes the slack variables and all the
+constraints, and gives the `unconstrained' form of the soft-margin SVM:
+\begin{equation}\label{eq:svm-unconstrained}
+    \min_{b, \bm{w}} \quad \frac{1}{2} \bm{w}^\top \bm{w} + \hlr{C}
+    \sum_{n=1}^N \hlp{\max\bigl( 1 - y_n (\bm{w}^\top \bm{z}_n + b), 0
+    \bigr)} .
+\end{equation}
+
+\begin{lemma}\label{lem:svm-unconstrained}
+    For \(C > 0\), the soft-margin primal and \eqref{eq:svm-unconstrained}
+    have the same optimal value and the same optimal \((b, \bm{w})\).
+\end{lemma}
+
+\begin{proof}
+    Fix \((b, \bm{w})\) and write \(s_n = \bm{w}^\top \bm{z}_n + b\). The
+    constraints on \(\xi_n\) are \(\xi_n \ge 1 - y_n s_n\) and \(\xi_n \ge
+    0\), which together say
+    \[
+        \xi_n \ge \max(1 - y_n s_n, 0) .
+    \]
+    The constraints on different \(\xi_n\) are separate, and the objective
+    \(\frac{1}{2} \bm{w}^\top \bm{w} + C \sum_n \xi_n\) is increasing in each
+    \(\xi_n\) because \(C > 0\). So for this fixed \((b, \bm{w})\) the
+    smallest objective is reached exactly at \(\xi_n = \max(1 - y_n s_n,
+    0)\), and its value is the objective of \eqref{eq:svm-unconstrained} at
+    \((b, \bm{w})\):
+    \[
+        \min_{\bm{\xi} \text{ feasible}} \Bigl( \frac{1}{2} \bm{w}^\top
+        \bm{w} + C \sum_{n=1}^N \xi_n \Bigr) = \frac{1}{2} \bm{w}^\top
+        \bm{w} + C \sum_{n=1}^N \max(1 - y_n s_n, 0) .
+    \]
+    Minimizing over all \((b, \bm{w}, \bm{\xi})\) is the same as first
+    minimizing over \(\bm{\xi}\) and then over \((b, \bm{w})\). By the
+    display, the second step is exactly \eqref{eq:svm-unconstrained}, so the
+    two problems have the same optimal value, attained at the same \((b,
+    \bm{w})\).
+\end{proof}
+
+\begin{moral}
+    `Unconstrained' form of soft-margin SVM:
+    \[
+        \min_{b, \bm{w}} \quad \frac{1}{2} \bm{w}^\top \bm{w} + \hlr{C}
+        \sum_{n=1}^N \hlp{\max\bigl( 1 - y_n (\bm{w}^\top \bm{z}_n + b), 0
+        \bigr)} .
+    \]
+\end{moral}
+
+\subsection{Unconstrained Form}
+
+\eqref{eq:svm-unconstrained} should look \hlo{\textbf{familiar :-)}}. Write
+\(\errhat(s, y) = \max(1 - ys, 0)\) for the violation of an example with score
+\(s = \bm{w}^\top \bm{z}_n + b\) and label \(y\). Then the two problems below
+have the same shape:
+\[
+    \underbrace{\min \quad \frac{1}{2} \bm{w}^\top \bm{w} + \hlr{C} \sum
+    \errhat}_{\text{soft-margin SVM}}
+    \qquad \text{versus} \qquad
+    \underbrace{\min \quad \frac{\lambda}{N} \bm{w}^\top \bm{w} +
+    \frac{1}{N} \sum \err}_{\text{just L2 regularization}} .
+\]
+The right-hand problem is weight-decay regularization
+(\autoref{def:weight-decay}), \(\Eaug = \Ein + \frac{\lambda}{N}
+\bm{w}^\top \bm{w}\). Term by term, the soft-margin SVM is that problem
+\begin{itemize}
+    \item with \hlb{shorter \(\bm{w}\)} preferred through the same L2
+        regularizer \(\bm{w}^\top \bm{w}\);
+    \item with \hlr{another parameter}, \(C\) in place of \(\lambda\), placed
+        in front of the error instead of in front of the regularizer;
+    \item with a \hlr{special \(\errhat\)}, the margin violation, in place of
+        a general \(\err\).
+\end{itemize}
+
+\begin{question}
+    Why not solve this? :-)
+    \begin{itemize}
+        \item It is \textbf{not QP}, so there is \textbf{no (?) kernel
+            trick}.
+        \item \(\max(\cdot, 0)\) is \textbf{not differentiable}, so it is
+            harder to solve.
+    \end{itemize}
+\end{question}
+
+Both points refer to the tools we have. Our route to the kernel went through
+the Lagrange dual of a QP (\autoref{sec:lagrange-dual},
+\autoref{sec:kernel-trick}); \eqref{eq:svm-unconstrained} has no constraints
+and is not a QP, so that route is closed. And gradient descent
+(\autoref{def:gd}) needs a gradient, which \(\max(1 - ys, 0)\) does not have
+at the kink \(ys = 1\). The constrained QP hides the kink in its linear
+constraints, which is why we solved that form instead. The `(?)' after `no
+kernel trick' is deliberate: \autoref{sec:klr} shows that this form, and
+every L2-regularized linear model, can in fact be kernelized without going
+through a dual.
+
+\subsection{SVM as Regularized Model}
+
+The SVM has now been compared with regularization twice: the hard-margin SVM
+in \autoref{sec:why-large-margin}, and the soft-margin SVM just now. The
+table collects all four problems. Write \(\hat{E}_{\mathrm{in}} =
+\frac{1}{N} \sum_n \errhat\) for the average violation, so that \(C \sum_n
+\errhat = CN \hat{E}_{\mathrm{in}}\).
+
+\begin{center}
+    \solidrules
+    \begin{tabular}{l|c|c}
+        \toprule
+        & minimize & constraint\\
+        \midrule
+        regularization by constraint & \(\Ein\) & \(\bm{w}^\top \bm{w} \le
+            \hlb{C}\)\\
+        hard-margin SVM & \(\bm{w}^\top \bm{w}\) & \(\Ein = 0\) [and
+            more]\\
+        \midrule\midrule
+        L2 regularization & \(\frac{\lambda}{N} \bm{w}^\top \bm{w} + \Ein\)
+            & \\
+        soft-margin SVM & \(\frac{1}{2} \bm{w}^\top \bm{w} + \hlr{C} N
+            \hat{E}_{\mathrm{in}}\) & \\
+        \bottomrule
+    \end{tabular}
+\end{center}
+
+The upper two rows put the error and \(\bm{w}^\top \bm{w}\) into a
+minimization and a constraint, with the roles swapped. The lower two rows
+have no constraint: both minimize \(\bm{w}^\top \bm{w}\) plus an error, and
+only the weights and the error differ. Note the two different \(C\)'s: the
+blue one is the budget of \(\mathcal{H}(C)\) (\autoref{def:wreg}), the red
+one is the penalty of the soft-margin SVM.
+
+The table supports three readings.
+\begin{itemize}
+    \item \textbf{Large margin \(\iff\) fewer hyperplanes \(\iff\) L2
+        regularization of short \(\bm{w}\).} A large margin means a short
+        \(\bm{w}\) (the margin is \(1 / \norm{\bm{w}}\)), and demanding a
+        large margin admits fewer dichotomies
+        (\autoref{sec:why-large-margin}), exactly as a budget on
+        \(\bm{w}^\top \bm{w}\) does.
+    \item \textbf{Soft margin \(\iff\) special \(\errhat\).} Softening the
+        margin changes nothing in the regularizer; it only chooses the error
+        measure, the margin violation \(\errhat\).
+    \item \textbf{Larger \hlb{\(C\)} or \hlr{\(C\)} \(\iff\) smaller
+        \(\lambda\) \(\iff\) less regularization.} A larger budget
+        \hlb{\(C\)} enlarges \(\mathcal{H}(C)\), as in
+        \autoref{rem:lambda-c}. For the penalty \hlr{\(C\)}, divide the SVM
+        objective by \(CN > 0\), which does not change its minimizer:
+        \[
+            \frac{1}{CN} \Bigl( \frac{1}{2} \bm{w}^\top \bm{w} + CN
+            \hat{E}_{\mathrm{in}} \Bigr) = \frac{1}{2CN} \bm{w}^\top \bm{w}
+            + \hat{E}_{\mathrm{in}} .
+        \]
+        This is the L2-regularized problem with \(\frac{\lambda}{N} =
+        \frac{1}{2CN}\), i.e.\ \(\lambda = \frac{1}{2C}\). A larger
+        \hlr{\(C\)} therefore means a smaller \(\lambda\).
+\end{itemize}
+
+\begin{moral}
+    Viewing SVM as regularized model allows
+    \hlo{\textbf{extending/connecting}} to other learning models.
+\end{moral}
+
+The rest of the chapter uses this view twice: to connect the SVM with
+logistic regression (\autoref{sec:svm-vs-logreg}), and to carry the kernel
+trick over to logistic regression (\autoref{sec:klr}).
+
+\begin{exercise}[Fun Time]
+    When viewing soft-margin SVM as regularized model, a larger \(C\)
+    corresponds to
+    \begin{enumerate}[(1)]
+        \item a larger \(\lambda\), that is, stronger regularization;
+        \item a smaller \(\lambda\), that is, stronger regularization;
+        \item a larger \(\lambda\), that is, weaker regularization;
+        \item a smaller \(\lambda\), that is, weaker regularization.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). Comparing the formulations in the table above, \(C\) corresponds to
+    \(\frac{1}{2\lambda}\). So a larger \(C\) corresponds to a smaller
+    \(\lambda\), which means weaker regularization.
+\end{proof}
+
+\section{SVM versus Logistic Regression}\label{sec:svm-vs-logreg}
+
+\source{slides p.7--10}
+
+The previous section found that the soft-margin SVM is L2 regularization
+with the error \(\errhat\). Logistic regression with weight decay is also L2
+regularization, with the cross-entropy error. To compare the two models, it
+is enough to compare their error measures.
+
+\subsection{Algorithmic Error Measure of SVM}
+
+\[
+    \min_{b, \bm{w}} \quad \frac{1}{2} \bm{w}^\top \bm{w} + C \sum_{n=1}^N
+    \hlp{\max\bigl( 1 - y_n (\bm{w}^\top \bm{z}_n + b), 0 \bigr)}
+\]
+
+As in \autoref{sec:linmodels-binary}, every error measure of a linear
+classifier depends only on the product of the label \(y\) and the linear
+score \(s = \bm{w}^\top \bm{z}_n + b\), so we plot each one against \(ys\).
+
+\begin{center}
+    \begin{minipage}[c]{0.52\textwidth}
+        \begin{itemize}
+            \item The 0/1 error is \(\err_{0/1}(s, y) = \llbracket ys \le 0
+                \rrbracket\).
+            \item The SVM error is \(\errhat_{\mathrm{SVM}}(s, y) = \max(1 -
+                ys, 0)\). It is an upper bound of \(\err_{0/1}\), often called
+                the \vocab{hinge error measure}.
+        \end{itemize}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.44\textwidth}
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}[errplotaxis]
+                \errplotZeroOne
+                \errplotHinge
+                \legend{0/1, svm}
+            \end{axis}
+        \end{tikzpicture}
+    \end{minipage}
+\end{center}
+
+The name comes from the shape: the graph is a straight line of slope \(-1\)
+that bends at \(ys = 1\) and stays at \(0\) afterwards, like a door on a
+hinge.
+
+\begin{proposition}\label{prop:hinge-bound}
+    For \(y \in \{-1, +1\}\) and every real \(s\),
+    \(\err_{0/1}(s, y) \le \errhat_{\mathrm{SVM}}(s, y)\), and
+    \(\errhat_{\mathrm{SVM}}\) is a convex function of \(s\).
+\end{proposition}
+
+\begin{proof}
+    \emph{Upper bound.} If \(ys \le 0\), then \(\err_{0/1} = 1\) and
+    \(\errhat_{\mathrm{SVM}} \ge 1 - ys \ge 1\). If \(ys > 0\), then
+    \(\err_{0/1} = 0 \le \errhat_{\mathrm{SVM}}\), since a maximum with \(0\)
+    is never negative.
+
+    \emph{Convexity.} Write \(h = \max(f_1, f_2)\) with \(f_1(s) = 1 - ys\)
+    and \(f_2(s) = 0\), both affine and hence convex. For \(s_1, s_2\) and
+    \(t \in [0, 1]\), each \(f_i\) satisfies
+    \[
+        f_i\bigl(t s_1 + (1 - t) s_2\bigr) \le t f_i(s_1) + (1 - t) f_i(s_2)
+        \le t h(s_1) + (1 - t) h(s_2) ,
+    \]
+    and taking the larger of the two left-hand sides gives \(h\bigl(t s_1 +
+    (1 - t) s_2\bigr) \le t h(s_1) + (1 - t) h(s_2)\).
+\end{proof}
+
+So the SVM does what the foundations recommended for linear classification
+(\autoref{prop:sce-bound}): it minimizes a convex upper bound of the 0/1
+error, which is easy to optimize and still controls \(\err_{0/1}\).
+
+\begin{moral}
+    \(\errhat_{\mathrm{SVM}}\): \hlo{\textbf{algorithmic error measure}} by
+    \hlo{\textbf{convex upper bound}} of \(\err_{0/1}\).
+\end{moral}
+
+\subsection{Connection between SVM and Logistic Regression}
+
+Add the error measure of logistic regression to the same picture.
+
+\begin{center}
+    \begin{minipage}[c]{0.52\textwidth}
+        \begin{itemize}
+            \item \(\err_{0/1}(s, y) = \llbracket ys \le 0 \rrbracket\).
+            \item \(\errhat_{\mathrm{SVM}}(s, y) = \max(1 - ys, 0)\) is an
+                upper bound of \(\err_{0/1}\).
+            \item \(\err_{\mathrm{SCE}}(s, y) = \log_2 \bigl( 1 + \exp(-ys)
+                \bigr)\) is another upper bound of \(\err_{0/1}\), the one used
+                in \hlo{\textbf{logistic regression}}
+                (\autoref{prop:sce-bound}).
+        \end{itemize}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.44\textwidth}
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}[errplotaxis]
+                \errplotZeroOne
+                \errplotHinge
+                \errplotSCE
+                \legend{0/1, svm, scaled ce}
+            \end{axis}
+        \end{tikzpicture}
+    \end{minipage}
+\end{center}
+
+The two upper bounds look very much alike. The table compares them at the
+two ends of the \(ys\) axis; the cross-entropy is shown unscaled, as
+\((\ln 2) \cdot \err_{\mathrm{SCE}}(s, y) = \ln \bigl( 1 + \exp(-ys)
+\bigr)\).
+
+\begin{center}
+    \begin{tabular}{@{}l@{\qquad}c@{\qquad}r@{}}
+        \(-\infty\) & \(\longleftarrow \quad ys \quad \longrightarrow\) &
+            \(+\infty\)\\
+        \midrule
+        \(\approx -ys\) & \(\errhat_{\mathrm{SVM}}(s, y)\) & \(= 0\)\\
+        \(\approx -ys\) & \((\ln 2) \cdot \err_{\mathrm{SCE}}(s, y)\) &
+            \(\approx 0\)
+    \end{tabular}
+\end{center}
+
+Each entry is a one-line limit. Write \(t = ys\).
+\begin{itemize}
+    \item For \(t \to -\infty\), \(\errhat_{\mathrm{SVM}} = 1 - t\), which
+        differs from \(-t\) by the constant \(1\). For the cross-entropy,
+        factor \(e^{-t}\) out of the logarithm:
+        \[
+            \ln(1 + e^{-t}) = \ln \bigl( e^{-t} (e^{t} + 1) \bigr) = -t +
+            \ln(1 + e^{t}) ,
+        \]
+        and \(\ln(1 + e^{t}) \to 0\) as \(t \to -\infty\). So both errors grow
+        like \(-t\), with the same slope.
+    \item For \(t \to +\infty\), \(\errhat_{\mathrm{SVM}} = 0\) as soon as
+        \(t \ge 1\), while \(0 < \ln(1 + e^{-t}) \le e^{-t} \to 0\), using
+        \(\ln(1 + u) \le u\).
+\end{itemize}
+So the two errors agree at both ends and differ only near \(ys \in [-1,
+1]\), where the hinge has its corner and the cross-entropy is smooth.
+Minimizing the SVM objective \(\frac{1}{2} \bm{w}^\top \bm{w} + C \sum_n
+\errhat_{\mathrm{SVM}}\) is therefore close to minimizing \(\frac{\lambda}{N}
+\bm{w}^\top \bm{w} + \frac{1}{N} \sum_n \ln(1 + \exp(-y_n s_n))\), which is
+logistic regression with weight decay.
+
+\begin{moral}
+    SVM \(\approx\) L2-regularized \hlo{\textbf{logistic regression}}.
+\end{moral}
+
+\subsection{Linear Models for Binary Classification}
+
+With the SVM added, we have three linear models for binary classification.
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tabular}{@{}*{3}{>{\raggedright\arraybackslash}p{0.3\textwidth}}@{}}
+        \toprule
+        \textbf{PLA} & \textbf{soft-margin SVM} & \textbf{regularized
+            logistic regression for classification}\\
+        \midrule
+        minimizes \(\err_{0/1}\) specially &
+        minimizes regularized \(\errhat_{\mathrm{SVM}}\) by QP &
+        minimizes regularized \(\err_{\mathrm{SCE}}\) by GD/SGD/\ldots\\
+        \midrule
+        \textbf{pros:} efficient if lin.\ separable &
+        \textbf{pros:} `easy' optimization \& theoretical guarantee &
+        \textbf{pros:} `easy' optimization \& regularization guard\\
+        \midrule
+        \textbf{cons:} works only if lin.\ separable, otherwise needing
+            pocket &
+        \textbf{cons:} loose bound of \(\err_{0/1}\) for very negative \(ys\)
+            &
+        \textbf{cons:} loose bound of \(\err_{0/1}\) for very negative \(ys\)\\
+        \bottomrule
+    \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+Each entry has a reason from earlier chapters.
+\begin{itemize}
+    \item \textbf{PLA} minimizes \(\err_{0/1}\) directly, but only in a
+        special case: on linearly separable data it halts with \(\Ein = 0\)
+        (\autoref{thm:pla-halts}). On other data it never halts, and we need
+        the pocket algorithm (\autoref{alg:pocket}) to keep the best line
+        seen so far.
+    \item \textbf{The soft-margin SVM} is a convex QP, so the optimization
+        is `easy'. Its theoretical guarantee is the large-margin argument:
+        a large margin admits fewer dichotomies
+        (\autoref{sec:why-large-margin}), and \(\#\text{SV}/N\) bounds the
+        leave-one-out error (\autoref{thm:loocv-sv}).
+    \item \textbf{Regularized logistic regression} has a smooth convex
+        objective, so gradient descent or SGD finds the minimum, and the
+        weight decay guards against overfitting.
+    \item \textbf{The shared con.} Both upper bounds grow like \(-ys\) for
+        very negative \(ys\) (the table above), while \(\err_{0/1}\) stays at
+        \(1\). A single badly misclassified example therefore costs these
+        two models far more than it costs \(\err_{0/1}\), and the bound is
+        loose there.
+\end{itemize}
+
+Because the two upper bounds are so close, solving one model gives an
+approximate solution of the other. Regularized logistic regression is
+therefore an approximate SVM. Is the converse useful? If the SVM gives an
+approximate logistic regression, we might obtain probabilities from it, and
+with them the SVM's kernel.
+
+\begin{moral}
+    Regularized LogReg \(\Longrightarrow\) approximate SVM.\\
+    SVM \(\Longrightarrow\) approximate LogReg (?)
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    We know that \(\errhat_{\mathrm{SVM}}(s, y)\) is an upper bound of
+    \(\err_{0/1}(s, y)\). When is the upper bound tight? That is, when is
+    \(\errhat_{\mathrm{SVM}}(s, y) = \err_{0/1}(s, y)\)?
+    \begin{enumerate}[(1)]
+        \item \(ys \ge 0\);
+        \item \(ys \le 0\);
+        \item \(ys \ge 1\);
+        \item \(ys \le 1\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (3). By plotting the figure, we can easily see that
+    \(\errhat_{\mathrm{SVM}}(s, y) = \err_{0/1}(s, y)\) if \(ys \ge 1\); in
+    that case both error functions evaluate to \(0\). For \(0 < ys < 1\) the
+    hinge error is \(1 - ys > 0 = \err_{0/1}\), and for \(ys < 0\) it is \(1
+    - ys > 1 = \err_{0/1}\). The single point \(ys = 0\) also gives equality,
+    with both errors equal to \(1\); apart from it, the bound is tight
+    exactly on \(ys \ge 1\).
+\end{proof}
+
+\section{SVM for Soft Binary Classification}\label{sec:svm-soft-binary}
+
+\source{slides p.11--14}
+
+Soft binary classification (\autoref{def:soft-binary}) asks for an estimate
+of \(P(+1 \mid \bm{x})\), not just a label. Logistic regression gives one,
+\(\theta(\bm{w}^\top \bm{x})\); the SVM gives only a score. The previous
+section suggested that the SVM approximates logistic regression, so we now
+try to turn its score into a probability.
+
+\subsection{Two Naïve Ideas}
+
+\begin{center}
+    \begin{tabular}{@{}p{0.45\textwidth}@{\hspace{0.06\textwidth}}p{0.45\textwidth}@{}}
+        \textbf{Naïve Idea 1} & \textbf{Naïve Idea 2}\\[2pt]
+        \begin{enumerate}[(1)]
+            \item Run SVM and get \((b_{\mathrm{SVM}},
+                \bm{w}_{\mathrm{SVM}})\).
+            \item Return \(g(\bm{x}) = \theta(\bm{w}_{\mathrm{SVM}}^\top
+                \bm{x} + b_{\mathrm{SVM}})\).
+        \end{enumerate}
+        &
+        \begin{enumerate}[(1)]
+            \item Run SVM and get \((b_{\mathrm{SVM}},
+                \bm{w}_{\mathrm{SVM}})\).
+            \item Run LogReg with \((b_{\mathrm{SVM}},
+                \bm{w}_{\mathrm{SVM}})\) as \(\bm{w}_0\).
+            \item Return the LogReg solution as \(g(\bm{x})\).
+        \end{enumerate}
+    \end{tabular}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Idea 1} is a `direct' use of the similarity between the
+        two models: since the SVM approximates regularized logistic
+        regression, its score is fed straight into the logistic function
+        \(\theta\). This works reasonably well in practice. But it has no
+        LogReg flavor: nothing in it fits the probabilities to the data by
+        maximum likelihood, so the scale of the SVM score is simply taken
+        as the scale of the probability.
+    \item \textbf{Idea 2} does fit the probabilities, by running logistic
+        regression from the SVM solution. It is not really `easier' than the
+        original LogReg: the LogReg objective is convex, so a good starting
+        point saves some iterations but leads to the same answer as any other
+        start. And the SVM flavor is lost. The result is a plain LogReg
+        solution, a weight vector in \(\mathcal{Z}\), so the kernel cannot
+        be used for it.
+\end{itemize}
+
+\begin{moral}
+    Want: \hlo{\textbf{flavors from both sides}}.
+\end{moral}
+
+\subsection{A Possible Model: Two-Level Learning}
+
+Keep what the SVM gives and fit only what is missing:
+\[
+    g(\bm{x}) = \theta \bigl( \hlb{A} \cdot (\bm{w}_{\mathrm{SVM}}^\top
+    \bm{\Phi}(\bm{x}) + b_{\mathrm{SVM}}) + \hlb{B} \bigr) .
+\]
+\begin{itemize}
+    \item The \textbf{SVM flavor}: the hyperplane direction is fixed by
+        \(\bm{w}_{\mathrm{SVM}}\), and the kernel applies when computing it
+        and its score.
+    \item The \textbf{LogReg flavor}: the hyperplane is fine-tuned to match
+        maximum likelihood by \hlb{scaling} (\(A\)) and \hlb{shifting} (\(B\))
+        the SVM score.
+        \begin{itemize}
+            \item Often \(A > 0\) if \(\bm{w}_{\mathrm{SVM}}\) is reasonably
+                good: a positive \(A\) keeps the SVM's orientation, so a
+                higher SVM score still means a higher probability of \(+1\).
+            \item Often \(B \approx 0\) if \(b_{\mathrm{SVM}}\) is reasonably
+                good: then the SVM's boundary needs no shift.
+        \end{itemize}
+\end{itemize}
+
+Finding \(A\) and \(B\) is a new LogReg problem. Its data are the SVM scores
+\(\Phi_{\mathrm{SVM}}(\bm{x}_n) = \bm{w}_{\mathrm{SVM}}^\top
+\bm{\Phi}(\bm{x}_n) + b_{\mathrm{SVM}}\), one real number per example:
+\[
+    \min_{\hlb{A}, \hlb{B}} \quad \frac{1}{N} \sum_{n=1}^N \log \Biggl( 1 +
+    \exp \biggl( -y_n \Bigl( \hlb{A} \cdot \underbrace{(
+    \bm{w}_{\mathrm{SVM}}^\top \bm{\Phi}(\bm{x}_n) + b_{\mathrm{SVM}}
+    )}_{\Phi_{\mathrm{SVM}}(\bm{x}_n)} + \hlb{B} \Bigr) \biggr) \Biggr) .
+\]
+This is ordinary logistic regression (\autoref{def:ce-err}) on
+one-dimensional inputs \(\Phi_{\mathrm{SVM}}(\bm{x}_n)\), with weight \(A\)
+and bias \(B\). The SVM acts as a feature transform
+(\autoref{def:feature-transform}) that maps each \(\bm{x}\) to a single
+feature, and logistic regression runs on the transformed data.
+
+\begin{moral}
+    Two-level learning: \hlo{\textbf{LogReg}} on \hlo{\textbf{SVM-transformed}}
+    data.
+\end{moral}
+
+\subsection{Probabilistic SVM}
+
+\begin{algorithm}[H]
+    \caption{Platt's Model of Probabilistic SVM for Soft Binary
+        Classification}\label{alg:platt}
+    run SVM on \(\mathcal{D}\) to get \((b_{\mathrm{SVM}},
+        \bm{w}_{\mathrm{SVM}})\) [or the equivalent \(\bm{\alpha}\)], and
+        transform \(\mathcal{D}\) to \(z'_n = \bm{w}_{\mathrm{SVM}}^\top
+        \bm{\Phi}(\bm{x}_n) + b_{\mathrm{SVM}}\)
+        \gone{--- actual model performs this step in a more complicated
+        manner}\;
+    run LogReg on \(\{(z'_n, y_n)\}_{n=1}^N\) to get \((A, B)\)
+        \gone{--- actual model adds some special regularization here}\;
+    \Return \(g(\bm{x}) = \theta \bigl( A \cdot (\bm{w}_{\mathrm{SVM}}^\top
+        \bm{\Phi}(\bm{x}) + b_{\mathrm{SVM}}) + B \bigr)\)\;
+\end{algorithm}
+
+The grey comments mark where Platt's actual method is more careful than this
+sketch. If the scores \(z'_n\) came from the same SVM that was trained on
+these very examples, they would look better than scores on new data, so the
+actual model obtains them in a validation-like way. And a pure maximum
+likelihood fit of \((A, B)\) would push the probabilities towards \(0\) and
+\(1\) too eagerly, so the actual model regularizes that step.
+
+\begin{itemize}
+    \item The soft binary classifier does \textbf{not} have the same
+        boundary as the SVM classifier, because of \(B\). Thresholding
+        \(g(\bm{x})\) at \(\frac{1}{2}\) means \(A z' + B = 0\), i.e.\ (for
+        \(A > 0\)) \(z' = -B / A\), whereas the SVM boundary is \(z' = 0\).
+        The two agree only when \(B = 0\).
+    \item LogReg here can be solved by GD, SGD, \textbf{or better}, because
+        there are only \textbf{two variables}. With two variables even
+        methods that are too expensive in high dimensions, such as Newton's
+        method, are cheap.
+\end{itemize}
+
+\begin{moral}
+    Kernel SVM \(\Longrightarrow\) approx.\ LogReg in \(\mathcal{Z}\)-space.
+\end{moral}
+
+Platt's model only borrows a probability from the SVM; the hyperplane in
+\(\mathcal{Z}\) still comes from the hinge error. Can we avoid the
+approximation and run the real logistic regression in the space of a kernel?
+
+\begin{question}
+    Exact LogReg in \(\mathcal{Z}\)-space?
+\end{question}
+
+\begin{exercise}[Fun Time]
+    Recall that the score \(\bm{w}_{\mathrm{SVM}}^\top \bm{\Phi}(\bm{x}) +
+    b_{\mathrm{SVM}} = \sum_{\text{SV}} \alpha_n y_n K(\bm{x}_n, \bm{x}) +
+    b_{\mathrm{SVM}}\) for the kernel SVM. When coupling the kernel SVM with
+    \((A, B)\) to form a probabilistic SVM, which of the following is the
+    resulting \(g(\bm{x})\)?
+    \begin{enumerate}[(1)]
+        \item \(\theta \bigl( \sum_{\text{SV}} B \alpha_n y_n K(\bm{x}_n,
+            \bm{x}) + b_{\mathrm{SVM}} \bigr)\);
+        \item \(\theta \bigl( \sum_{\text{SV}} B \alpha_n y_n K(\bm{x}_n,
+            \bm{x}) + B b_{\mathrm{SVM}} + A \bigr)\);
+        \item \(\theta \bigl( \sum_{\text{SV}} A \alpha_n y_n K(\bm{x}_n,
+            \bm{x}) + b_{\mathrm{SVM}} \bigr)\);
+        \item \(\theta \bigl( \sum_{\text{SV}} A \alpha_n y_n K(\bm{x}_n,
+            \bm{x}) + A b_{\mathrm{SVM}} + B \bigr)\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). We can simply plug the kernel formula of the score into \(g(\bm{x})\)
+    of \autoref{alg:platt}:
+    \[
+        A \Bigl( \sum_{\text{SV}} \alpha_n y_n K(\bm{x}_n, \bm{x}) +
+        b_{\mathrm{SVM}} \Bigr) + B = \sum_{\text{SV}} A \alpha_n y_n
+        K(\bm{x}_n, \bm{x}) + A b_{\mathrm{SVM}} + B .
+    \]
+\end{proof}
+
+\section{Kernel Logistic Regression}\label{sec:klr}
+
+\source{slides p.15--19}
+
+The goal of this section is to solve L2-regularized logistic regression
+exactly in the \(\mathcal{Z}\)-space of a kernel, without ever computing
+\(\bm{z} = \bm{\Phi}(\bm{x})\). We first look at what made the kernel trick
+work for the SVM, and then show that the same thing holds for L2-regularized
+logistic regression, and indeed for every L2-regularized linear model.
+
+\subsection{Key behind Kernel Trick}
+
+Suppose the optimal weight vector is a linear combination of the transformed
+examples, \(\bm{w}_* = \sum_{n=1}^N \beta_n \bm{z}_n\). Then its score on any
+\(\bm{x}\), with \(\bm{z} = \bm{\Phi}(\bm{x})\), needs only kernels:
+\[
+    \bm{w}_*^\top \bm{z} = \sum_{n=1}^N \beta_n \bm{z}_n^\top \bm{z} =
+    \sum_{n=1}^N \beta_n K(\bm{x}_n, \bm{x}) .
+\]
+This is one key behind the kernel trick: once \(\bm{w}_*\) is represented by
+the \(\bm{z}_n\), we never need \(\bm{w}_*\) or \(\bm{z}\) themselves. Three
+algorithms we know already produce such a representation, with \(\beta_n =
+\alpha_n y_n\):
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tabular}{@{}c@{\qquad}c@{\qquad}c@{}}
+        \textbf{SVM} & \textbf{PLA} & \textbf{LogReg by SGD}\\[4pt]
+        \(\displaystyle \bm{w}_{\mathrm{SVM}} = \sum_{n=1}^N
+            \hlr{(\alpha_n y_n)} \bm{z}_n\)
+        &
+        \(\displaystyle \bm{w}_{\mathrm{PLA}} = \sum_{n=1}^N
+            \hlr{(\alpha_n y_n)} \bm{z}_n\)
+        &
+        \(\displaystyle \bm{w}_{\mathrm{LOGREG}} = \sum_{n=1}^N
+            \hlr{(\alpha_n y_n)} \bm{z}_n\)\\[14pt]
+        \(\alpha_n\) from \textbf{dual solutions} & \(\alpha_n\) by
+            \textbf{\# mistake corrections} & \(\alpha_n\) by \textbf{total
+            SGD moves}
+    \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+\begin{itemize}
+    \item For the SVM, \(\bm{w} = \sum_n \alpha_n y_n \bm{z}_n\) is one of
+        the KKT conditions, with \(\alpha_n\) from the dual
+        (\autoref{sec:lagrange-dual}).
+    \item PLA (\autoref{alg:pla}) starts from \(\bm{0}\) and adds \(y_n
+        \bm{z}_n\) at each correction of example \(n\), so \(\alpha_n\) counts
+        those corrections (\autoref{sec:dual-messages}).
+    \item SGD logistic regression (\autoref{alg:sgd-logreg}) starting from
+        \(\bm{0}\) adds \(\eta \, \theta(-y_n \bm{w}_t^\top \bm{z}_n) \, y_n
+        \bm{z}_n\) whenever it picks example \(n\), so \(\alpha_n\) is the sum
+        of the step sizes \(\eta \, \theta(-y_n \bm{w}_t^\top \bm{z}_n)\) over
+        all those picks.
+\end{itemize}
+
+But in the last two cases the representation comes from the algorithm's
+path, not from the optimization problem. Logistic regression solved by
+another method, or started from another \(\bm{w}_0\), gives no such
+guarantee.
+
+\begin{question}
+    When can optimal \(\bm{w}_*\) be \hlr{\textbf{represented}} by
+    \(\bm{z}_n\)?
+\end{question}
+
+\subsection{Representer Theorem}
+
+\begin{theorem}[Representer theorem]\label{thm:representer}
+    Let \(\lambda > 0\) and let \(\err\) be any error measure. For the
+    L2-regularized linear model
+    \[
+        \min_{\bm{w}} \quad \frac{\lambda}{N} \bm{w}^\top \bm{w} + \frac{1}{N}
+        \sum_{n=1}^N \err(y_n, \bm{w}^\top \bm{z}_n) ,
+    \]
+    every optimal \(\bm{w}_*\) is of the form \(\bm{w}_* = \sum_{n=1}^N
+    \beta_n \bm{z}_n\).
+\end{theorem}
+
+\begin{proof}
+    Write \(F(\bm{w})\) for the objective. By the orthogonal decomposition
+    (projection theorem), the optimal \(\bm{w}_*\) splits as
+    \[
+        \bm{w}_* = \bm{w}_\parallel + \bm{w}_\perp, \qquad \text{where }
+        \bm{w}_\parallel \in \Span(\bm{z}_n) \text{ and } \bm{w}_\perp \perp
+        \Span(\bm{z}_n) .
+    \]
+    We want \(\bm{w}_\perp = \bm{0}\), since then \(\bm{w}_* =
+    \bm{w}_\parallel\) is a combination of the \(\bm{z}_n\). What if not?
+    Suppose \(\bm{w}_\perp \neq \bm{0}\) and consider \(\bm{w}_\parallel\).
+    \begin{itemize}
+        \item \textbf{Same \(\err\) as \(\bm{w}_*\).} \(\bm{w}_\perp\) is
+            orthogonal to every \(\bm{z}_n\), so \(\bm{w}_\perp^\top \bm{z}_n
+            = 0\) and
+            \[
+                \err(y_n, \bm{w}_*^\top \bm{z}_n) = \err\bigl(y_n,
+                (\bm{w}_\parallel + \bm{w}_\perp)^\top \bm{z}_n \bigr) =
+                \err(y_n, \bm{w}_\parallel^\top \bm{z}_n) \quad \text{for every
+                } n .
+            \]
+        \item \textbf{Smaller regularizer than \(\bm{w}_*\).}
+            \(\bm{w}_\parallel\) lies in the span and \(\bm{w}_\perp\) is
+            orthogonal to it, so \(\bm{w}_\parallel^\top \bm{w}_\perp = 0\),
+            and
+            \[
+                \bm{w}_*^\top \bm{w}_* = \bm{w}_\parallel^\top
+                \bm{w}_\parallel + \hlr{2 \bm{w}_\parallel^\top \bm{w}_\perp}
+                + \bm{w}_\perp^\top \bm{w}_\perp = \bm{w}_\parallel^\top
+                \bm{w}_\parallel + \norm{\bm{w}_\perp}^2 > \bm{w}_\parallel^\top
+                \bm{w}_\parallel .
+            \]
+    \end{itemize}
+    Since \(\lambda > 0\), the two items give \(F(\bm{w}_\parallel) <
+    F(\bm{w}_*)\): \(\bm{w}_\parallel\) is `more optimal' than \(\bm{w}_*\),
+    contradicting the optimality of \(\bm{w}_*\). Hence \(\bm{w}_\perp =
+    \bm{0}\), and \(\bm{w}_* = \bm{w}_\parallel = \sum_n \beta_n \bm{z}_n\)
+    for some coefficients \(\beta_n\).
+\end{proof}
+
+The proof uses only inner products and the projection onto the
+finite-dimensional subspace \(\Span(\bm{z}_1, \dots, \bm{z}_N)\), so it holds
+even when \(\mathcal{Z}\) is infinite-dimensional, as for the Gaussian kernel.
+The error measure plays no role at all: it only has to depend on \(\bm{w}\)
+through the scores \(\bm{w}^\top \bm{z}_n\).
+
+\begin{moral}
+    Any L2-regularized linear model can be \hlr{\textbf{kernelized}}!
+\end{moral}
+
+Indeed, by \autoref{thm:representer} we may search only over \(\bm{w} =
+\sum_n \beta_n \bm{z}_n\). Then both parts of the objective, \(\bm{w}^\top
+\bm{w}\) and the scores \(\bm{w}^\top \bm{z}_n\), are sums of inner products
+\(\bm{z}_n^\top \bm{z}_m\), which the kernel computes. The next subsection
+carries this out for logistic regression.
+
+\subsection{Kernel Logistic Regression}
+
+Solving L2-regularized logistic regression
+\[
+    \min_{\bm{w}} \quad \frac{\lambda}{N} \bm{w}^\top \bm{w} + \frac{1}{N}
+    \sum_{n=1}^N \log \bigl( 1 + \exp(-y_n \bm{w}^\top \bm{z}_n) \bigr)
+\]
+yields an optimal solution \(\bm{w}_* = \sum_{n=1}^N \beta_n \bm{z}_n\), by
+\autoref{thm:representer} with the cross-entropy error. So without loss of
+generality we can solve for the optimal \(\bm{\beta}\) instead of \(\bm{w}\).
+
+\begin{proposition}\label{prop:klr}
+    Let \(\lambda > 0\), and let \(\mathrm{K}\) be the \(N \times N\) kernel
+    matrix with entries \(K(\bm{x}_n, \bm{x}_m)\). The L2-regularized
+    logistic regression above has the same optimal value as
+    \begin{equation}\label{eq:klr}
+        \min_{\bm{\beta}} \quad \frac{\lambda}{N} \sum_{n=1}^N \sum_{m=1}^N
+        \beta_n \beta_m K(\bm{x}_n, \bm{x}_m) + \frac{1}{N} \sum_{n=1}^N
+        \log \Biggl( 1 + \exp \biggl( -y_n \sum_{m=1}^N \beta_m
+        K(\bm{x}_m, \bm{x}_n) \biggr) \Biggr) ,
+    \end{equation}
+    and if \(\bm{\beta}\) is optimal for \eqref{eq:klr}, then \(\bm{w} =
+    \sum_n \beta_n \bm{z}_n\) is optimal for the original problem.
+\end{proposition}
+
+\begin{proof}
+    \emph{Substitution.} Put \(\bm{w} = \sum_n \beta_n \bm{z}_n\). Its two
+    ingredients become kernels:
+    \begin{align*}
+        \bm{w}^\top \bm{w} &= \sum_{n=1}^N \sum_{m=1}^N \beta_n \beta_m
+        \bm{z}_n^\top \bm{z}_m = \sum_{n=1}^N \sum_{m=1}^N \beta_n \beta_m
+        K(\bm{x}_n, \bm{x}_m) ,\\
+        \bm{w}^\top \bm{z}_n &= \sum_{m=1}^N \beta_m \bm{z}_m^\top \bm{z}_n =
+        \sum_{m=1}^N \beta_m K(\bm{x}_m, \bm{x}_n) .
+    \end{align*}
+    So the objective of \eqref{eq:klr} at \(\bm{\beta}\) equals the original
+    objective \(F\) at \(\bm{w} = \sum_n \beta_n \bm{z}_n\).
+
+    \emph{Same optimal value.} Let \(V\) be the optimal value of the original
+    problem and \(V'\) that of \eqref{eq:klr}.
+    \begin{itemize}
+        \item \(V' \ge V\): every \(\bm{\beta}\) gives a \(\bm{w}\) with the
+            same objective value, and no \(\bm{w}\) has a value below \(V\).
+        \item \(V' \le V\): by \autoref{thm:representer} the optimal
+            \(\bm{w}_*\) equals \(\sum_n \beta_n \bm{z}_n\) for some
+            \(\bm{\beta}\), and that \(\bm{\beta}\) has value \(F(\bm{w}_*) =
+            V\).
+    \end{itemize}
+    Hence \(V' = V\). If \(\bm{\beta}\) attains \(V'\), its \(\bm{w}\)
+    attains \(V\), so it is optimal.
+\end{proof}
+
+How do we solve \eqref{eq:klr}? It has no constraints, and the logistic
+term is smooth, so GD, SGD, or any other method for unconstrained
+optimization applies (\autoref{sec:gd}). It is also convex: the first term
+is \(\frac{\lambda}{N} \bm{\beta}^\top \mathrm{K} \bm{\beta}\) with
+\(\mathrm{K}\) positive semi-definite by Mercer's condition
+(\autoref{sec:kernel-comparison}), and the second is the convex function
+\(\ln(1 + e^{-t})\) of a linear function of \(\bm{\beta}\). The learned
+hypothesis needs kernels only as well:
+\[
+    g(\bm{x}) = \theta \Bigl( \sum_{n=1}^N \beta_n K(\bm{x}_n, \bm{x})
+    \Bigr) .
+\]
+
+\begin{moral}
+    \vocab{Kernel logistic regression} (KLR): use the
+    \hlr{\textbf{representer theorem}} for the kernel trick on
+    \hlo{\textbf{L2-regularized logistic regression}}.
+\end{moral}
+
+This answers the question of \autoref{sec:svm-soft-binary}: KLR solves
+L2-regularized logistic regression exactly in the \(\mathcal{Z}\)-space of any
+kernel, not approximately through the SVM. The regularizer is essential here.
+\autoref{thm:representer} needs \(\lambda > 0\). Without it, the optimal
+\(\bm{w}\) need not lie in \(\Span(\bm{z}_n)\), and on separable data it does
+not even exist, since scaling up a separating \(\bm{w}\) keeps lowering the
+cross-entropy.
+
+\subsection{Kernel Logistic Regression (KLR): Another View}
+
+Look at \eqref{eq:klr} again, with \(\bm{\beta}\) as the variable:
+\[
+    \min_{\bm{\beta}} \quad \frac{\lambda}{N} \sum_{n=1}^N \sum_{m=1}^N
+    \beta_n \beta_m K(\bm{x}_n, \bm{x}_m) + \frac{1}{N} \sum_{n=1}^N \log
+    \Biggl( 1 + \exp \biggl( -y_n \sum_{m=1}^N \beta_m K(\bm{x}_m,
+    \bm{x}_n) \biggr) \biggr) .
+\]
+\begin{itemize}
+    \item The score \(\sum_{m=1}^N \beta_m K(\bm{x}_m, \bm{x}_n)\) is an inner
+        product between the variables \(\bm{\beta}\) and the transformed
+        data \(\bigl( K(\bm{x}_1, \bm{x}_n), K(\bm{x}_2, \bm{x}_n), \dots,
+        K(\bm{x}_N, \bm{x}_n) \bigr)\).
+    \item The double sum \(\sum_{n=1}^N \sum_{m=1}^N \beta_n \beta_m
+        K(\bm{x}_n, \bm{x}_m)\) is a special regularizer \(\bm{\beta}^\top
+        \mathrm{K} \bm{\beta}\), in place of the plain \(\bm{\beta}^\top
+        \bm{\beta}\).
+    \item So KLR is a \hlr{linear model of \(\bm{\beta}\)}, with the
+        \hlp{kernel as transform} and the \hlp{kernel regularizer}. It is
+        equally a \green{linear model of \(\bm{w}\)}, with the
+        \green{embedded-in-kernel transform} \(\bm{\Phi}\) and the
+        \green{L2 regularizer}.
+    \item The same holds for the SVM: by \autoref{lem:svm-unconstrained} it
+        is also an L2-regularized linear model of \(\bm{w}\), and \(\bm{w} =
+        \sum_n \alpha_n y_n \bm{z}_n\) turns it into a model of the
+        coefficients.
+\end{itemize}
+
+The two views are the same problem in two coordinate systems.
+\(\bm{\beta}^\top \mathrm{K} \bm{\beta} = \norm{\sum_n \beta_n
+\bm{z}_n}^2 = \bm{w}^\top \bm{w}\), so the kernel regularizer is the L2
+regularizer of \(\bm{w}\) written in terms of \(\bm{\beta}\). In the first
+view each example \(\bm{x}\) is described by its similarities to the \(N\)
+training inputs; in the second, by its possibly infinite-dimensional
+\(\bm{\Phi}(\bm{x})\).
+
+\begin{moral}
+    \textbf{Warning:} unlike coefficients \(\alpha_n\) in SVM, coefficients
+    \(\beta_n\) in KLR are often \hlr{\textbf{non-zero}}!
+\end{moral}
+
+The reason lies in the error measures. The hinge error is exactly \(0\) for
+\(ys \ge 1\), so an example beyond the margin exerts no pull on the
+solution, and complementary slackness gives it \(\alpha_n = 0\). The
+cross-entropy error is positive for every \(ys\), so every example pulls.
+Setting the gradient of the KLR objective in \(\bm{w}\) to zero makes this
+precise (the gradient of the error is \eqref{eq:lr-grad}):
+\[
+    \frac{2\lambda}{N} \bm{w}_* - \frac{1}{N} \sum_{n=1}^N \theta(-y_n
+    \bm{w}_*^\top \bm{z}_n) \, y_n \bm{z}_n = \bm{0}
+    \quad \Longrightarrow \quad
+    \bm{w}_* = \sum_{n=1}^N \underbrace{\frac{\theta(-y_n \bm{w}_*^\top
+    \bm{z}_n) \, y_n}{2\lambda}}_{\beta_n} \bm{z}_n ,
+\]
+and \(\theta > 0\), so every one of these \(\beta_n\) is non-zero. The price
+is in prediction: \(g(\bm{x})\) needs \(N\) kernel evaluations, where the
+SVM needs one per support vector.
+
+\begin{exercise}[Fun Time]
+    When viewing KLR as linear model of \(\bm{\beta}\) with
+    embedded-in-kernel transform \& kernel regularizer, what is the
+    dimension of the \(\mathcal{Z}\) space that the linear model operates
+    on?
+    \begin{enumerate}[(1)]
+        \item \(d\), the dimension of the original \(\mathcal{X}\) space;
+        \item \(N\), the number of training examples;
+        \item \(\tilde{d}\), the dimension of some feature transform
+            \(\bm{\Phi}(\bm{x})\) that is embedded within the kernel;
+        \item \(\lambda\), the regularization parameter.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). For any \(\bm{x}\), the transformed data is \(\bigl( K(\bm{x}_1,
+    \bm{x}), K(\bm{x}_2, \bm{x}), \dots, K(\bm{x}_N, \bm{x}) \bigr)\), which
+    is \(N\)-dimensional.
+\end{proof}
+
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Soft-Margin SVM as Regularized Model] \hlo{\textbf{L2-regularization
+        with hinge error measure}}.
+    \item[SVM versus Logistic Regression] \hlo{\textbf{\(\approx\)
+        L2-regularized logistic regression}}.
+    \item[SVM for Soft Binary Classification] \hlo{\textbf{common approach:
+        two-level learning}}.
+    \item[Kernel Logistic Regression] \hlo{\textbf{representer theorem on
+        L2-regularized LogReg}}.
+\end{description}
+
+The representer theorem holds for any error measure, so the kernel trick is
+not tied to classification. The next chapter applies it to regression: first
+to the squared error, which gives kernel ridge regression, and then to an
+error measure that, like the hinge, ignores small deviations and makes the
+solution sparse again. \hlo{\textbf{Next: kernel models for regression.}}

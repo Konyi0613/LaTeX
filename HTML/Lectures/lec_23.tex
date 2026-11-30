@@ -1,0 +1,826 @@
+\chapter{Adaptive Boosting}
+\lecture{23}{18 Nov.}{}
+
+\begin{prev}
+    Bagging (\autoref{alg:bagging}) obtains diverse hypotheses \(g_t\) by
+    running the base algorithm on bootstrap samples of \(\mathcal{D}\), and
+    blends them uniformly. Each \(g_t\) is learned without regard to the
+    others, so its diversity is left to chance.
+\end{prev}
+
+This chapter makes the diversity deliberate. Each new \(g_t\) is learned on a
+re-weighted copy of \(\mathcal{D}\) that stresses the examples the previous
+\(g_{t-1}\) got wrong, and the \(g_t\) are mixed linearly with weights that
+grow with their accuracy. The result, adaptive boosting, fills the
+`non-uniform' row of the learning column of \autoref{sec:bagging}, and it
+turns a weak base algorithm into a strong one.
+
+\section{Motivation of Boosting}\label{sec:boost-motivation}
+
+\source{slides p.2--8}
+
+\subsection{Apple Recognition Problem}
+
+Boosting is easiest to see in a classroom.
+\begin{itemize}
+    \item The task is to decide whether a picture shows an apple.
+    \item Say we want to teach this to a class of \hlo{6 year olds}, who have
+        no rule for it yet and must form one from examples.
+    \item The examples are photos gathered under the CC-BY-2.0 license on
+        Flickr (\hlo{thanks to the authors below!}).
+\end{itemize}
+
+\begin{center}
+    \footnotesize
+    \begin{tabular}{@{}ccccc@{}}
+        \fruitcredit{fruit_apple_01}{Dan Foy}{jNQ55} &
+        \fruitcredit{fruit_apple_02}{APAL}{jzP1VB} &
+        \fruitcredit{fruit_apple_03}{adrianbartel}{bdy2hZ} &
+        \fruitcredit{fruit_apple_04}{ANdrzej cH.}{51DKA8} &
+        \fruitcredit{fruit_apple_05}{Stuart Webster}{9C3Ybd}\\[4pt]
+        \fruitcredit{fruit_apple_06}{nachans}{9XD7Ag} &
+        \fruitcredit{fruit_apple_07}{APAL}{jzRe4u} &
+        \fruitcredit{fruit_apple_08}{Jo Jakeman}{7jwtGp} &
+        \fruitcredit{fruit_apple_09}{APAL}{jzPYNr} &
+        \fruitcredit{fruit_apple_10}{APAL}{jzScif}
+    \end{tabular}\\[3pt]
+    (APAL stands for Apple and Pear Australia Ltd)\\[8pt]
+    \begin{tabular}{@{}ccccc@{}}
+        \fruitcredit{fruit_other_01}{Mr.\ Roboto.}{i5BN85} &
+        \fruitcredit{fruit_other_02}{Richard North}{bHhPkB} &
+        \fruitcredit{fruit_other_03}{Richard North}{d8tGou} &
+        \fruitcredit{fruit_other_04}{Emilian Robert Vicol}{bpmGXW} &
+        \fruitcredit{fruit_other_05}{Nathaniel McQueen}{pZv1Mf}\\[4pt]
+        \fruitcredit{fruit_other_06}{Crystal}{kaPYp} &
+        \fruitcredit{fruit_other_07}{jfh686}{6vjRFH} &
+        \fruitcredit{fruit_other_08}{skyseeker}{2MynV} &
+        \fruitcredit{fruit_other_09}{Janet Hudson}{7QDBbm} &
+        \fruitcredit{fruit_other_10}{Rennett Stowe}{agmnrk}
+    \end{tabular}
+\end{center}
+
+The first ten photos are apples; the other ten are not (banana, pineapple,
+lemon, oranges, tomato, strawberry, peach, Asian pear and pear), and several of
+them are round, red or green, which is what makes them good negative examples.
+
+\subsection{Our Fruit Class}
+
+The class meets these twenty pictures in a \(4 \times 5\) grid, apples in the
+top two rows and non-apples in the bottom two. In each picture below, a
+\hlb{blue} cell marks a photo that the rule just proposed gets wrong, and the
+size of a photo is how much attention it receives in the next round: after
+each answer the teacher enlarges the photos it got wrong and shrinks the ones
+it got right.
+
+\paragraph{Our fruit class begins.}
+\begin{itemize}
+    \item \textbf{Teacher:} Please look at the pictures of apples and
+        non-apples below. Based on those pictures, how would you describe an
+        apple? Michael?
+    \item \textbf{Michael:} I think apples are \hlo{circular}.
+\end{itemize}
+\begin{center}
+    \fruitgrid{\fruitClassOne}\\[2pt]
+    (Class): Apples are \hlo{circular}.
+\end{center}
+All photos start at the same size. `Circular' misses two apples in the
+second row that are not quite round and accepts the round oranges, the tomato and the peach: six
+blue cells.
+
+\paragraph{Our fruit class continues.}
+\begin{itemize}
+    \item \textbf{Teacher:} Being circular is a good feature for the apples.
+        However, if you only say circular, you could make several mistakes.
+        What else can we say for an apple? Tina?
+    \item \textbf{Tina:} It looks like apples are \hlo{red}.
+\end{itemize}
+\begin{center}
+    \fruitgrid{\fruitClassTwo}\\[2pt]
+    (Class): Apples are somewhat \textbf{circular} and somewhat \hlo{red}.
+\end{center}
+The six photos Michael's rule got wrong are now large and the rest are small,
+so Tina looks mainly at them. Her rule `red' gets the oranges and the peach
+right, but it misses the two green apples and accepts the red tomato and the
+strawberry.
+
+\paragraph{Our fruit class continues more.}
+\begin{itemize}
+    \item \textbf{Teacher:} Yes. Many apples are red. However, you could
+        still make mistakes based on circular and red. Do you have any other
+        suggestions, Joey?
+    \item \textbf{Joey:} Apples could also be \hlo{green}.
+\end{itemize}
+\begin{center}
+    \fruitgrid{\fruitClassThree}\\[2pt]
+    (Class): Apples are somewhat \textbf{circular} and somewhat \textbf{red}
+    and possibly \hlo{green}.
+\end{center}
+The tomato, wrong under both earlier rules, is now the largest photo, and the
+green apples have grown. Joey's rule `green' fixes the green apples, but on
+its own it misses every red apple and accepts the lemon and the pear.
+
+\paragraph{Our fruit class ends.}
+\begin{itemize}
+    \item \textbf{Teacher:} Yes. It seems that apples might be circular, red,
+        green. But you may confuse them with tomatoes or peaches, right? Any
+        more suggestions, Jessica?
+    \item \textbf{Jessica:} Apples have \hlo{stems} at the top.
+\end{itemize}
+\begin{center}
+    \fruitgrid{\fruitClassFour}\\[2pt]
+    (Class): Apples are somewhat \textbf{circular}, somewhat \textbf{red},
+    possibly \textbf{green}, and may have \hlo{stems} at the top.
+\end{center}
+
+No single student's rule is good, and each one is wrong on many photos. The
+class's description combines all four, each with a hedge (`somewhat',
+`possibly', `may'), i.e.\ with a weight, and it is much better than any of
+them.
+
+\subsection{Motivation}
+
+The same story in a two-dimensional binary classification problem:
+\begin{center}
+    \adaStumpPanel[4]{}{\adaStumpFinal}
+\end{center}
+\begin{itemize}
+    \item The \textbf{students} are simple hypotheses \(g_t\), like the
+        \hlr{vertical/horizontal lines} drawn in grey, each of which calls one
+        side positive.
+    \item The \textbf{(Class)} is a sophisticated hypothesis \(G\), like the
+        black curve, obtained by weighing the \(g_t\) against each other.
+    \item The \textbf{Teacher} is a tactic learning algorithm that
+        \hlo{directs the students to focus on key examples}, those the
+        previous students got wrong.
+\end{itemize}
+
+\begin{moral}
+    Next: the `\hlo{math}' of such an algorithm.
+\end{moral}
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    Which of the following can help recognize an apple?
+    \begin{enumerate}[(1)]
+        \item apples are often circular;
+        \item apples are often red or green;
+        \item apples often have stems at the top;
+        \item all of the above.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). Congratulations! \hlo{You have passed first grade. :-)}
+\end{proof}
+
+\section{Diversity by Re-weighting}\label{sec:reweighting}
+
+\source{slides p.9--13}
+
+The teacher has two tools: telling a student which examples matter more, and
+picking the next student's focus from the previous answer. The first is
+already hidden inside bagging.
+
+\subsection{Bootstrapping as Re-weighting Process}
+
+Take \(\mathcal{D} = \{(\bm{x}_1, y_1), (\bm{x}_2, y_2), (\bm{x}_3, y_3),
+(\bm{x}_4, y_4)\}\) and suppose bootstrapping returns
+\[
+    \mathcal{D} \overset{\text{bootstrap}}{\Longrightarrow}
+    \tilde{\mathcal{D}}_t = \{(\bm{x}_1, y_1), (\bm{x}_1, y_1), (\bm{x}_2,
+    y_2), (\bm{x}_4, y_4)\} .
+\]
+Recording how often each example was drawn gives a weight
+\(\hlb{u_n^{(t)}}\) per example of \(\mathcal{D}\), and the two errors below
+then agree for every \(h\):
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \centering
+        \textbf{\hlb{weighted} \(\Ein\) on \(\mathcal{D}\)}
+        \[
+            \Ein^{\bm{u}}(h) = \frac{1}{4} \sum_{n=1}^4 \hlb{u_n^{(t)}}
+            \cdot \llbracket y_n \neq h(\bm{x}_n) \rrbracket
+        \]
+        \(\begin{array}{l}
+            (\bm{x}_1, y_1),\ \hlb{u_1 = 2}\\
+            (\bm{x}_2, y_2),\ \hlb{u_2 = 1}\\
+            (\bm{x}_3, y_3),\ \hlb{u_3 = 0}\\
+            (\bm{x}_4, y_4),\ \hlb{u_4 = 1}
+        \end{array}\)
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+        \centering
+        \textbf{\(\Ein\) on \(\hlr{\tilde{\mathcal{D}}_t}\)}
+        \[
+            \Ein^{0/1}(h) = \frac{1}{4} \sum_{(\bm{x}, y) \in
+            \tilde{\mathcal{D}}_t} \llbracket y \neq h(\bm{x}) \rrbracket
+        \]
+        \(\begin{array}{c}
+            (\bm{x}_1, y_1), (\bm{x}_1, y_1)\\
+            (\bm{x}_2, y_2)\\
+            \phantom{(\bm{x}_3, y_3)}\\
+            (\bm{x}_4, y_4)
+        \end{array}\)
+    \end{minipage}
+\end{center}
+A mistake on \(\bm{x}_1\) is counted twice on the right because
+\(\bm{x}_1\) appears twice, and once with weight \(u_1 = 2\) on the left;
+\(\bm{x}_3\), never drawn, costs nothing on either side. This is the
+copying argument of weighted classification (\autoref{sec:weighted}) read
+backwards.
+
+\begin{moral}
+    Each diverse \(g_t\) in bagging: by minimizing \hlb{bootstrap-weighted}
+    error.
+\end{moral}
+
+\subsection{Weighted Base Algorithm}
+
+Bagging can therefore be run by any base algorithm that accepts weights: it
+should minimize the (regularized)
+\[
+    \Ein^{\bm{u}}(h) = \frac{1}{N} \sum_{n=1}^N \hlb{u_n} \cdot \err \bigl(
+    y_n, h(\bm{x}_n) \bigr) .
+\]
+Two familiar algorithms adapt directly.
+\begin{itemize}
+    \item \textbf{SVM:} \(\Ein^{\bm{u}} \propto C \sum_{n=1}^N \hlb{u_n}
+        \errhat_{\mathrm{SVM}}\), solved by the dual QP. Each example now has
+        its own trade-off parameter \(C u_n\) in place of \(C\), and the
+        derivation of the soft-margin dual (\autoref{sec:soft-dual}) goes
+        through with \(C\) replaced by \(C u_n\) in the constraint for example
+        \(n\). So weighting is equivalent to an \textbf{adjusted upper bound}
+        \(0 \le \alpha_n \le C \hlb{u_n}\).
+    \item \textbf{Logistic regression:} \(\Ein^{\bm{u}} \propto
+        \sum_{n=1}^N \hlb{u_n} \err_{\mathrm{CE}}\), solved by SGD
+        (\autoref{def:sgd}). SGD follows the gradient of one example at a
+        time; if it \textbf{samples} \((\bm{x}_n, y_n)\) \textbf{with
+        probability proportional to} \(\hlb{u_n}\) instead of uniformly, the
+        expected step is the gradient of \(\Ein^{\bm{u}}\).
+\end{itemize}
+
+\begin{moral}
+    \hlp{Example-weighted} learning: extension of \hlo{class-weighted}
+    learning in Lecture 8 of ML Foundations (\autoref{sec:weighted}).
+\end{moral}
+
+There each weight depended only on the class \(y_n\) (\(1000\) for an
+intruder); here every example has its own \(u_n\), and the same two tricks
+--- changing the error count and changing the sampling probability --- still
+apply.
+
+\subsection{Re-weighting for More Diverse Hypothesis}
+
+Bagging draws the weights \(\bm{u}^{(t)}\) at random. Choosing them on purpose
+could do better.
+
+\begin{question}
+    `Improving' bagging for binary classification: how to re-weight for
+    \hlo{more diverse hypotheses}?
+\end{question}
+
+Consecutive hypotheses come from the same algorithm under two weightings:
+\[
+    \begin{aligned}
+        \hlr{g_t} &\gets \argmin_{h \in \mathcal{H}} \Bigl( \sum_{n=1}^N
+            \hlr{u_n^{(t)}} \llbracket y_n \neq h(\bm{x}_n) \rrbracket
+            \Bigr) ,\\
+        \hlb{g_{t+1}} &\gets \argmin_{h \in \mathcal{H}} \Bigl( \sum_{n=1}^N
+            \hlb{u_n^{(t+1)}} \llbracket y_n \neq h(\bm{x}_n) \rrbracket
+            \Bigr) .
+    \end{aligned}
+\]
+If \(\hlr{g_t}\) is \hlr{`not good'} for \(\bm{u}^{(t+1)}\), then
+\(\hlr{g_t}\)-like hypotheses are not returned as \(\hlb{g_{t+1}}\), and so
+\(\hlb{g_{t+1}}\) is diverse from \(\hlr{g_t}\).
+
+The worst a binary classifier can be, short of being useful when flipped, is
+a coin flip. So make \(g_t\) look like one under the new weights.
+
+\begin{moral}
+    Idea: \hlo{construct \(\bm{u}^{(t+1)}\)} to make \(\hlr{g_t}\)
+    \hlo{random-like}:
+    \[
+        \frac{\sum_{n=1}^N u_n^{(t+1)} \llbracket y_n \neq g_t(\bm{x}_n)
+        \rrbracket}{\sum_{n=1}^N u_n^{(t+1)}} = \frac{1}{2} .
+    \]
+\end{moral}
+
+\subsection{`Optimal' Re-weighting}
+
+Split the total new weight into the part on the examples \(g_t\) gets wrong
+and the part on those it gets right,
+\[
+    \hlo{\blacksquare}_{t+1} = \sum_{n=1}^N u_n^{(t+1)} \hlo{\llbracket y_n
+    \neq g_t(\bm{x}_n) \rrbracket} ,
+    \qquad
+    \green{\bullet}_{t+1} = \sum_{n=1}^N u_n^{(t+1)} \green{\llbracket y_n =
+    g_t(\bm{x}_n) \rrbracket} .
+\]
+We want
+\[
+    \frac{\sum_{n=1}^N u_n^{(t+1)} \llbracket y_n \neq g_t(\bm{x}_n)
+    \rrbracket}{\sum_{n=1}^N u_n^{(t+1)}} = \frac{\hlo{\blacksquare}_{t+1}}
+    {\hlo{\blacksquare}_{t+1} + \green{\bullet}_{t+1}} = \frac{1}{2} .
+\]
+\begin{itemize}
+    \item What is needed is
+        \(\underbrace{(\text{total } u_n^{(t+1)} \text{ of
+        \hlo{incorrect}})}_{\hlo{\blacksquare}_{t+1}} =
+        \underbrace{(\text{total } u_n^{(t+1)} \text{ of
+        \green{correct}})}_{\green{\bullet}_{t+1}}\).
+    \item One possibility is \textbf{re-scaling (multiplying) weights}. If
+        the old weights give
+        \begin{center}
+            \solidrules
+            \begin{tabular}{|l|l|}
+                \hline
+                (total \(u_n^{(t)}\) of \hlo{incorrect}) \(= 1126\) &
+                (total \(u_n^{(t)}\) of \green{correct}) \(= 6211\)\\
+                (\hlb{weighted} \hlo{incorrect} rate) \(= \frac{1126}{7337}\) &
+                (\hlb{weighted} \green{correct} rate) \(=
+                    \frac{6211}{7337}\)\\
+                \hlo{incorrect: \(u_n^{(t+1)} \gets u_n^{(t)} \cdot 6211\)} &
+                \green{correct: \(u_n^{(t+1)} \gets u_n^{(t)} \cdot 1126\)}\\
+                \hline
+            \end{tabular}
+        \end{center}
+        then both new totals equal \(1126 \cdot 6211\): each side is
+        multiplied by the other side's old total.
+\end{itemize}
+Dividing both multipliers by \(7337\) changes nothing, and turns them into the
+two rates. Writing \(\epsilon_t\) for the weighted incorrect rate of \(g_t\)
+under \(\bm{u}^{(t)}\), the new totals are then \(\epsilon_t (1 - \epsilon_t)\)
+on each side.
+
+\begin{moral}
+    `Optimal' re-weighting under \hlb{weighted} \hlo{incorrect} rate
+    \(\epsilon_t\): multiply \hlo{incorrect} \(\propto (1 - \epsilon_t)\);
+    multiply \green{correct} \(\propto \epsilon_t\).
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    For four examples with \(u_n^{(1)} = \frac{1}{4}\) for all examples. If
+    \(g_1\) predicts the first example wrongly but all the other three
+    examples correctly. After the `optimal' re-weighting, what is
+    \(u_1^{(2)} / u_2^{(2)}\)?
+    \begin{enumerate}[(1)]
+        \item \(4\);
+        \item \(3\);
+        \item \(1/3\);
+        \item \(1/4\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). By `optimal' re-weighting, \(u_1\) is scaled proportional to
+    \(\frac{3}{4}\) and every other \(u_n\) is scaled proportional to
+    \(\frac{1}{4}\), since \(\epsilon_1 = \frac{1}{4}\). So example 1 is now
+    three times more important than any other example.
+\end{proof}
+
+Indeed the new weights \(\frac{3}{16}\) and \(3 \times \frac{1}{16}\) put
+half of the total on the one mistake of \(g_1\).
+
+\section{Adaptive Boosting Algorithm}\label{sec:adaboost-alg}
+
+\source{slides p.14--19}
+
+The re-weighting rule decides how the teacher reacts to one answer. Turning
+it into an algorithm leaves two choices open, the starting weights and how to
+combine the \(g_t\).
+
+\subsection{Scaling Factor}
+
+\hlo{`Optimal' re-weighting}: let
+\[
+    \epsilon_t = \frac{\sum_{n=1}^N u_n^{(t)} \llbracket y_n \neq
+    g_t(\bm{x}_n) \rrbracket}{\sum_{n=1}^N u_n^{(t)}} ,
+\]
+and multiply \hlo{incorrect} \(\propto (1 - \epsilon_t)\); multiply
+\green{correct} \(\propto \epsilon_t\).
+
+\begin{definition}[Scaling factor]
+    The \vocab{scaling factor} of \(g_t\) is
+    \[
+        \sfactor_t = \sqrt{\frac{1 - \epsilon_t}{\epsilon_t}} ,
+    \]
+    and the re-weighting is
+    \[
+        \hlo{\text{incorrect}} \gets \hlo{\text{incorrect}} \cdot \sfactor_t
+        ,
+        \qquad
+        \green{\text{correct}} \gets \green{\text{correct}} / \sfactor_t .
+    \]
+\end{definition}
+
+\begin{itemize}
+    \item This is \hlp{equivalent} to the optimal re-weighting: multiplying
+        both rules by the same constant \(\sqrt{\epsilon_t (1 - \epsilon_t)}\)
+        turns \(\cdot \sfactor_t\) into \(\cdot (1 - \epsilon_t)\) and \(/
+        \sfactor_t\) into \(\cdot \epsilon_t\).
+    \item \(\sfactor_t \ge 1\) if and only if \(\epsilon_t \le
+        \frac{1}{2}\). Its physical meaning: \hlo{scale up incorrect};
+        \green{scale down correct}, like what the Teacher does. A base
+        algorithm that minimizes weighted error achieves \(\epsilon_t \le
+        \frac{1}{2}\) as soon as \(\mathcal{H}\) is closed under negation (if
+        \(h\) has weighted error above \(\frac{1}{2}\), \(-h\) has it below).
+\end{itemize}
+
+\begin{moral}
+    \hlo{Scaling-up incorrect} examples leads to \hlb{diverse hypotheses}.
+\end{moral}
+
+\subsection{A Preliminary Algorithm}
+
+\begin{algorithm}[H]
+    \caption{Preliminary Boosting}\label{alg:boost-prelim}
+    \(\hlr{\bm{u}^{(1)} = {?}}\)\;
+    \For{\(t = 1, 2, \dots, T\)}{
+        obtain \(g_t\) by \(\mathcal{A}(\mathcal{D}, \bm{u}^{(t)})\), where
+            \(\mathcal{A}\) tries to minimize \(\bm{u}^{(t)}\)-weighted 0/1
+            error\;
+        update \(\bm{u}^{(t)}\) to \(\bm{u}^{(t+1)}\) by \(\sfactor_t =
+            \sqrt{\frac{1 - \epsilon_t}{\epsilon_t}}\), where
+            \(\epsilon_t\) = weighted error (\hlo{incorrect}) rate of
+            \(g_t\)\;
+    }
+    \Return \(\hlr{G(\bm{x}) = {?}}\)\;
+\end{algorithm}
+
+\begin{itemize}
+    \item We want \(g_1\) to be the `best' for \(\Ein\), the plain in-sample
+        error, so \(u_n^{(1)} = \frac{1}{N}\).
+    \item For \(G(\bm{x})\):
+        \begin{itemize}
+            \item Uniform? But \(g_2\) is very bad for \(\Ein\) (\hlo{why?
+                :-)}). \(g_2\) was chosen for \(\bm{u}^{(2)}\), which puts
+                half of the weight on the few mistakes of \(g_1\); it gives
+                up much of the rest of \(\mathcal{D}\) to get those right, and
+                one full vote for it would undo much of what \(g_1\) achieved.
+            \item Linear, non-linear? \hlo{As you wish}: \(g_1, \dots, g_T\)
+                are known after the loop, and any blending of
+                \autoref{sec:linear-blending} could combine them.
+        \end{itemize}
+\end{itemize}
+
+\begin{moral}
+    Next: a special algorithm to aggregate \hlo{linearly on the fly} with
+    theoretical guarantee.
+\end{moral}
+
+\subsection{Linear Aggregation on the Fly}
+
+\begin{algorithm}[H]
+    \caption{Boosting with Linear Aggregation}\label{alg:boost-linear}
+    \(\bm{u}^{(1)} = \bigl[ \frac{1}{N}, \frac{1}{N}, \dots, \frac{1}{N}
+        \bigr]\)\;
+    \For{\(t = 1, 2, \dots, T\)}{
+        obtain \(g_t\) by \(\mathcal{A}(\mathcal{D}, \bm{u}^{(t)})\), where
+            \dots\;
+        update \(\bm{u}^{(t)}\) to \(\bm{u}^{(t+1)}\) by \(\sfactor_t =
+            \sqrt{\frac{1 - \epsilon_t}{\epsilon_t}}\), where \dots\;
+        \hlr{compute \(\alpha_t = \ln(\sfactor_t)\)}\;
+    }
+    \Return \(G(\bm{x}) = \sign \bigl( \sum_{t=1}^T \hlr{\alpha_t} g_t(\bm{x})
+        \bigr)\)\;
+\end{algorithm}
+
+\begin{itemize}
+    \item We wish a large \(\alpha_t\) for a `good' \(g_t\), which follows if
+        \(\alpha_t\) is a monotonic function of \(\sfactor_t\): \(\sfactor_t\)
+        grows as \(\epsilon_t\) falls.
+    \item The algorithm takes \(\alpha_t = \ln(\sfactor_t)\):
+        \begin{itemize}
+            \item \(\epsilon_t = \frac{1}{2} \Longrightarrow \sfactor_t = 1
+                \Longrightarrow \alpha_t = 0\): a bad \(g_t\), no better than
+                a coin flip, gets zero weight;
+            \item \(\epsilon_t = 0 \Longrightarrow \sfactor_t = \infty
+                \Longrightarrow \alpha_t = \infty\): a super \(g_t\), with no
+                weighted mistake, gets superior weight and decides \(G\) alone.
+        \end{itemize}
+\end{itemize}
+The weight \(\alpha_t\) is fixed as soon as \(g_t\) is found, from the same
+\(\epsilon_t\) that drives the re-weighting, so no separate blending step or
+validation set is needed.
+
+\begin{moral}
+    \begin{tabular}{@{}l@{\ }l@{}}
+        Adaptive Boosting \(=\) & \hlb{weak base learning algorithm
+            \(\mathcal{A}\)} (Student)\\
+        & \(+\) \hlp{optimal re-weighting factor \(\sfactor_t\)}
+            (Teacher)\\
+        & \(+\) \hlr{`magic' linear aggregation \(\alpha_t\)} (Class)
+    \end{tabular}
+\end{moral}
+
+\subsection{Adaptive Boosting (AdaBoost) Algorithm}
+
+\begin{algorithm}[H]
+    \caption{Adaptive Boosting (AdaBoost)}\label{alg:adaboost}
+    \(\bm{u}^{(1)} = \bigl[ \frac{1}{N}, \frac{1}{N}, \dots, \frac{1}{N}
+        \bigr]\)\;
+    \For{\(t = 1, 2, \dots, T\)}{
+        obtain \(g_t\) by \(\mathcal{A}(\mathcal{D}, \bm{u}^{(t)})\), where
+            \(\mathcal{A}\) tries to minimize \(\bm{u}^{(t)}\)-weighted 0/1
+            error\;
+        compute \(\epsilon_t = \frac{\sum_{n=1}^N u_n^{(t)} \llbracket y_n
+            \neq g_t(\bm{x}_n) \rrbracket}{\sum_{n=1}^N u_n^{(t)}}\) and
+            \(\sfactor_t = \sqrt{\frac{1 - \epsilon_t}{\epsilon_t}}\)\;
+        update \(\bm{u}^{(t)}\) to \(\bm{u}^{(t+1)}\) by\\
+        \quad \(\hlo{\llbracket y_n \neq g_t(\bm{x}_n) \rrbracket}\)
+            (incorrect examples): \(u_n^{(t+1)} \gets \hlo{u_n^{(t)} \cdot
+            \sfactor_t}\)\;
+        \quad \(\green{\llbracket y_n = g_t(\bm{x}_n) \rrbracket}\)
+            (correct examples): \(u_n^{(t+1)} \gets \green{u_n^{(t)} /
+            \sfactor_t}\)\;
+        compute \(\alpha_t = \ln(\sfactor_t)\)\;
+    }
+    \Return \(G(\bm{x}) = \sign \bigl( \sum_{t=1}^T \alpha_t g_t(\bm{x})
+        \bigr)\)\;
+\end{algorithm}
+
+\begin{moral}
+    AdaBoost: provable \hlr{boosting property}.
+\end{moral}
+
+\subsection{Theoretical Guarantee of AdaBoost}
+
+\begin{itemize}
+    \item From the VC bound (\autoref{thm:vc}),
+        \[
+            \Eout(G) \le \hlr{\Ein(G)} + O \Biggl( \sqrt{\hlb{\underbrace{O
+            \bigl( \dvc(\mathcal{H}) \cdot T \log T \bigr)}_{\dvc \text{ of all
+            possible } G}} \cdot \frac{\log N}{N}} \Biggr) ,
+        \]
+        where the complexity term is that of the set of all
+        \(\sign(\sum_t \alpha_t g_t)\) with \(g_t \in \mathcal{H}\).
+    \item The \hlr{first term can be small}: \(\Ein(G) = 0\) after \(T =
+        O(\log N)\) iterations if \(\epsilon_t \le \epsilon < \frac{1}{2}\)
+        always (\autoref{thm:adaboost-ein} below).
+    \item The \hlb{second term can be small}: the overall \(\dvc\) grows
+        ``slowly'' with \(T\), as \(T \log T\), so \(T = O(\log N)\) rounds
+        cost little.
+\end{itemize}
+
+\begin{moral}
+    Boosting view of AdaBoost: if \(\mathcal{A}\) is weak but always
+    \hlr{slightly better than random} \((\epsilon_t \le \epsilon <
+    \frac{1}{2})\), then (AdaBoost\(+\mathcal{A}\)) can be strong
+    (\(\Ein = 0\) and \(\Eout\) small).
+\end{moral}
+
+\begin{theorem}\label{thm:adaboost-ein}
+    In \autoref{alg:adaboost}, \(\displaystyle \Ein^{0/1}(G) \le
+    \prod_{t=1}^T 2 \sqrt{\epsilon_t (1 - \epsilon_t)}\). Hence if
+    \(\epsilon_t \le \epsilon < \frac{1}{2}\) for all \(t\), then \(\Ein(G)
+    = 0\) once \(T > \ln N / \ln \bigl( 1 / 2\sqrt{\epsilon (1 - \epsilon)}
+    \bigr)\), which is \(O(\log N)\).
+\end{theorem}
+
+\begin{proof}
+    Since \(\sfactor_t = e^{\alpha_t}\), both update rules read
+    \[
+        u_n^{(t+1)} = u_n^{(t)} \exp \bigl( -\alpha_t y_n g_t(\bm{x}_n)
+        \bigr) ,
+    \]
+    because \(y_n g_t(\bm{x}_n) = -1\) on a mistake and \(+1\) otherwise. Starting
+    from \(u_n^{(1)} = \frac{1}{N}\) and writing \(s_n = \sum_{t=1}^T \alpha_t
+    g_t(\bm{x}_n)\),
+    \[
+        u_n^{(T+1)} = \frac{1}{N} \exp(-y_n s_n) .
+    \]
+    One round multiplies the total weight by a fixed factor: the incorrect
+    part \(\epsilon_t \sum_n u_n^{(t)}\) is multiplied by \(\sfactor_t\) and
+    the correct part \((1 - \epsilon_t) \sum_n u_n^{(t)}\) is divided by it,
+    so
+    \[
+        \sum_n u_n^{(t+1)} = \Bigl( \epsilon_t \sfactor_t + \frac{1 -
+        \epsilon_t}{\sfactor_t} \Bigr) \sum_n u_n^{(t)} = 2 \sqrt{\epsilon_t
+        (1 - \epsilon_t)} \sum_n u_n^{(t)} .
+    \]
+    \(G\) errs on example \(n\) only if \(y_n s_n \le 0\), and then
+    \(\exp(-y_n s_n) \ge 1\). Hence
+    \[
+        \Ein^{0/1}(G) \le \frac{1}{N} \sum_{n=1}^N \exp(-y_n s_n) =
+        \sum_{n=1}^N u_n^{(T+1)} = \prod_{t=1}^T 2 \sqrt{\epsilon_t (1 -
+        \epsilon_t)} \sum_{n=1}^N u_n^{(1)} ,
+    \]
+    and \(\sum_n u_n^{(1)} = 1\). The map \(\epsilon \mapsto \epsilon (1 -
+    \epsilon)\) increases on \([0, \frac{1}{2}]\) and equals \(\frac{1}{4}\)
+    at \(\frac{1}{2}\), so \(\epsilon_t \le \epsilon < \frac{1}{2}\) gives
+    each factor \(\le \rho = 2 \sqrt{\epsilon (1 - \epsilon)} < 1\) and
+    \(\Ein^{0/1}(G) \le \rho^T\). \(\Ein^{0/1}(G)\) is a multiple of
+    \(\frac{1}{N}\), so it is \(0\) as soon as \(\rho^T < \frac{1}{N}\),
+    i.e.\ \(T > \ln N / \ln(1/\rho)\).
+\end{proof}
+
+Each round removes a constant fraction of the bound, however weak the
+students are, as long as every one of them beats a coin flip by a margin.
+
+\begin{exercise}[Fun Time]
+    According to \(\alpha_t = \ln(\sfactor_t)\), and \(\sfactor_t =
+    \sqrt{\frac{1 - \epsilon_t}{\epsilon_t}}\), when would \(\alpha_t > 0\)?
+    \begin{enumerate}[(1)]
+        \item \(\epsilon_t < \frac{1}{2}\);
+        \item \(\epsilon_t > \frac{1}{2}\);
+        \item \(\epsilon_t \neq 1\);
+        \item \(\epsilon_t \neq 0\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). \(\alpha_t > 0 \iff \sfactor_t > 1 \iff 1 - \epsilon_t >
+    \epsilon_t \iff \epsilon_t < \frac{1}{2}\). The math part should be easy
+    for you, and it is interesting to think about the physical meaning:
+    \(\alpha_t > 0\) (\(g_t\) is useful for \(G\)) if and only if the
+    \hlp{weighted error rate} of \(g_t\) is better than random!
+\end{proof}
+
+\section{Adaptive Boosting in Action}\label{sec:adaboost-action}
+
+\source{slides p.20--24}
+
+\subsection{Decision Stump}
+
+AdaBoost needs a `\hlo{weak}' base learning algorithm \(\mathcal{A}\) that
+minimizes \(\Ein^{\bm{u}}(h) = \frac{1}{N} \sum_{n=1}^N u_n \cdot
+\llbracket y_n \neq h(\bm{x}_n) \rrbracket\) \hlo{a little bit}: it only
+has to keep \(\epsilon_t\) below \(\frac{1}{2}\).
+
+\begin{definition}[Decision stump]
+    A popular choice is the \vocab{decision stump}
+    \[
+        h_{s, i, \theta}(\bm{x}) = s \cdot \sign(x_i - \theta) .
+    \]
+\end{definition}
+\begin{itemize}
+    \item It appeared in \hlo{ML Foundations Homework 2, remember? :-)} In one
+        dimension it is the set of positive and negative rays, the 1D
+        perceptron, whose growth function \(2N\) was counted in the Fun Time
+        after \autoref{prop:rays}.
+    \item It is a \hlr{positive or negative ray} on \hlb{some feature}, with
+        three parameters: \hlb{feature \(i\)}, \hlp{threshold \(\theta\)} and
+        \hlr{direction \(s\)}.
+    \item Its physical meaning: vertical/horizontal lines in 2D, the
+        students of the motivating picture.
+    \item It is efficient to optimize, in \(O(d \cdot N \log N)\) time. For
+        each of the \(d\) features, sort the \(N\) values (\(O(N \log N)\));
+        only the \(N + 1\) gaps between consecutive values give different
+        stumps, and sweeping \(\theta\) through them updates \(\Ein^{\bm{u}}\)
+        by one \(u_n\) per step, in \(O(N)\) for both directions \(s\).
+\end{itemize}
+
+\begin{moral}
+    \hlo{Decision stump} model: allows efficient minimization of
+    \(\Ein^{\bm{u}}\), but perhaps \hlo{too weak to work by itself}.
+\end{moral}
+
+\subsection{A Simple Data Set}
+
+AdaBoost-Stump on ten examples in the unit square. In every frame, circles are
+\(+1\) and crosses \(-1\), drawn with size growing with their current weight
+\(u_n^{(t+1)}\); the dash-dotted line is the newest stump \(g_t\), grey lines
+are all stumps so far, and the shading and the black boundary show
+\(G_t(\bm{x}) = \sign \bigl( \sum_{\tau = 1}^t \alpha_\tau g_\tau(\bm{x})
+\bigr)\), blue for \(+1\).
+
+\begin{center}
+    \adaStumpPanel[4.6]{initially}{\adaStumpInit}\hfill
+    \adaStumpPanel[4.6]{\(t = 1\)}{\adaStumpOne}\hfill
+    \adaStumpPanel[4.6]{\(t = 2\)}{\adaStumpTwo}\\[6pt]
+    \adaStumpPanel[4.6]{\(t = 3\)}{\adaStumpThree}\hfill
+    \adaStumpPanel[4.6]{\(t = 4\)}{\adaStumpFour}\hfill
+    \adaStumpPanel[4.6]{\(t = 5\)}{\adaStumpFive}
+\end{center}
+
+The numbers behind the frames:
+\begin{center}
+    \solidrules
+    \begin{tabular}{c|l|cccc}
+        \toprule
+        \(t\) & \(g_t\): positive where & \(\epsilon_t\) & \(\sfactor_t\) &
+            \(\alpha_t\) & \(\Ein(G_t)\)\\
+        \midrule
+        1 & \(x_1 < 0.188\) & 0.300 & 1.528 & 0.424 & 3/10\\
+        2 & \(x_1 < 0.841\) & 0.286 & 1.581 & 0.458 & 4/10\\
+        3 & \(x_2 < 0.144\) & 0.267 & 1.658 & 0.506 & 1/10\\
+        4 & \(x_2 > 0.412\) & 0.244 & 1.759 & 0.565 & 3/10\\
+        5 & \(x_2 < 0.631\) & 0.231 & 1.824 & 0.601 & 0\\
+        \bottomrule
+    \end{tabular}
+\end{center}
+\begin{itemize}
+    \item At \(t = 1\) the best stump calls the left strip positive and misses
+        the three circles on the right; those three grow and everything else
+        shrinks, so that they carry exactly half of the weight.
+    \item The later stumps keep chasing whatever is large: the circle on the
+        right after \(t = 3\), the top cross after \(t = 4\). No \(g_t\) has
+        \(\epsilon_t\) below \(0.23\), yet \(\Ein(G_t)\) drops to \(0\) at
+        \(t = 5\). It does not fall at every step, but
+        \autoref{thm:adaboost-ein}'s bound does.
+    \item The weights \(\alpha_t\) grow with \(t\) here because each
+        \(\epsilon_t\) is a little smaller than the last.
+\end{itemize}
+
+The final \(G\), with every example back at its original size:
+\begin{center}
+    \adaStumpPanel[4]{}{\adaStumpFinal}
+\end{center}
+
+\begin{moral}
+    \hlo{`Teacher'-like algorithm works!}
+\end{moral}
+
+Five axis-parallel lines, none of which separates the data, combine into a
+staircase boundary that does.
+
+\subsection{A Complicated Data Set}
+
+The same algorithm on a larger, non-linearly separable data set, after
+\(t = 100\) rounds (the deck's own plot, same conventions as above):
+\begin{center}
+    \includegraphics[width=6cm]{Figures/adaboost_stump_complex.jpg}
+\end{center}
+The grey lines are the thresholds of the \(100\) stumps; they cluster where
+the two classes meet, because that is where the weight ends up. The black
+boundary of \(G\) is a fine staircase that follows the curved class border.
+
+\begin{moral}
+    AdaBoost-Stump: \hlo{non-linear yet efficient}.
+\end{moral}
+
+\subsection{AdaBoost-Stump in Application}
+
+\begin{center}
+    \includegraphics[width=6cm]{Figures/face_detection.jpg}\\[2pt]
+    {\footnotesize original picture by F.U.S.I.A.\ assistant and derivative
+    work by Sylenius via Wikimedia Commons}
+\end{center}
+
+\begin{eg}[The World's First `Real-Time' Face Detection Program]
+    The green boxes in the photo are the faces it finds.
+    \begin{itemize}
+        \item \hlr{AdaBoost-Stump} is the core model: a \hlr{linear
+            aggregation} of \hlb{key patches selected out of 162{,}336
+            possibilities in \(24 \times 24\) images}. Each candidate feature
+            is a simple contrast between patches inside the \(24 \times 24\)
+            window, and each stump thresholds one feature, so the stumps that
+            AdaBoost picks are the patches that matter. \hlp{\textbf{Feature
+            selection}} is achieved through \hlr{AdaBoost-Stump}.
+        \item The \hlr{linear aggregation \(G\)} is modified to rule out
+            \green{non-faces} earlier: the sum is checked part by part, and a
+            window is rejected as soon as a partial sum makes `face'
+            hopeless. Most windows of a photo are not faces, so most are
+            discarded after a few stumps; \hlp{\textbf{efficiency}} is
+            achieved through \hlr{modified linear aggregation}.
+    \end{itemize}
+\end{eg}
+
+\begin{moral}
+    \hlr{AdaBoost-Stump}: efficient \hlb{feature selection} and
+    \hlr{aggregation}.
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    For a data set of size \(9876\) that contains \(\bm{x}_n \in
+    \mathbb{R}^{5566}\), after running AdaBoost-Stump for \(1126\)
+    iterations, what is the number of distinct features within \(\bm{x}\)
+    that are effectively used by \(G\)?
+    \begin{enumerate}[(1)]
+        \item \(0 \le \text{number} \le 1126\);
+        \item \(1126 < \text{number} \le 5566\);
+        \item \(5566 < \text{number} \le 9876\);
+        \item \(9876 < \text{number}\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). Each decision stump takes only one feature. So \(1126\) decision
+    stumps need at most \(1126\) distinct features.
+\end{proof}
+
+This is the feature selection of the face detector in numbers: \(G\) reads at
+most \(T\) features, however many the inputs have.
+
+\Needspace{16\baselineskip}
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Motivation of Boosting] \hlo{\textbf{aggregate weak hypotheses for
+        strength}}.
+    \item[Diversity by Re-weighting] \hlo{\textbf{scale up incorrect, scale
+        down correct}}.
+    \item[Adaptive Boosting Algorithm] \hlo{\textbf{two heads are better than
+        one, theoretically}}.
+    \item[Adaptive Boosting in Action] \hlo{\textbf{AdaBoost-Stump useful and
+        efficient}}.
+\end{description}
+
+Blending, bagging and AdaBoost all give \(g_t\) weights that do not depend
+on \(\bm{x}\). The last row of the aggregation table, conditional
+aggregation, lets the weight of \(g_t\) change with the input.
+\hlo{\textbf{Next: learning conditional aggregation instead of linear one.}}

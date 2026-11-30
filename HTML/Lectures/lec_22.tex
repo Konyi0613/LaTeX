@@ -1,0 +1,858 @@
+\chapter{Blending and Bagging}
+\lecture{22}{18 Nov.}{}
+
+\begin{prev}
+    The representer theorem (\autoref{thm:representer}) lets every
+    L2-regularized linear model use a kernel, which produced kernel logistic
+    regression (\autoref{sec:klr}). Kernels embed numerous features into one
+    model.
+\end{prev}
+
+The kernel models of the last five chapters all build \emph{one} strong
+hypothesis. This chapter opens the second topic of the course: instead of
+building one hypothesis, combine many. The combined hypotheses may each be
+weak, so long as they differ from one another. This chapter combines
+hypotheses that are already given (blending), and then makes diverse
+hypotheses from a single data set by re-sampling it (bagging).
+
+\section{Motivation of Aggregation}\label{sec:agg-motivation}
+
+\source{slides p.2--6}
+
+\subsection{An Aggregation Story}
+
+Suppose your \(T\) friends \(g_1, \dots, g_T\) each predict whether a stock
+will go up; friend \(t\) predicts \(g_t(\bm{x})\). There are several ways to
+turn their \(T\) opinions into one.
+\begin{itemize}
+    \item You can \hlo{\textbf{select}} the most trustworthy friend from
+        their \hlb{\textbf{usual performance}}. This is
+        \hlb{\textbf{validation}}: past performance plays the role of
+        \(\Eval\).
+    \item You can \hlo{\textbf{mix}} the predictions from all your friends
+        \hlr{\textbf{uniformly}}, i.e.\ let them \hlr{\textbf{vote}}, one
+        ballot each.
+    \item You can \hlo{\textbf{mix}} the predictions from all your friends
+        \hlr{\textbf{non-uniformly}}: let them vote, but \hlr{\textbf{give
+        some more ballots}} to the friends you trust more.
+    \item You can \hlo{\textbf{combine}} the predictions
+        \hlr{\textbf{conditionally}}: if \hlr{\textbf{\([t\) satisfies some
+        condition\(]\)}}, give some ballots to friend \(t\). One friend may
+        be trusted on tech stocks and another on banks, so the ballots
+        depend on the input \(\bm{x}\).
+    \item \dots
+\end{itemize}
+
+Models that turn many hypotheses \(g_1, \dots, g_T\) into one hypothesis
+\(G\) in any of these ways are called \vocab{aggregation models}.
+
+\begin{moral}
+    \hlo{Aggregation} models: \hlo{mix} or \hlo{combine} hypotheses (for
+    better performance).
+\end{moral}
+
+\subsection{Aggregation with Math Notations}
+
+Each way of the story is a formula for \(G\).
+\begin{itemize}
+    \item \hlo{\textbf{Select}} the most trustworthy friend from their
+        \hlb{\textbf{usual performance}}:
+        \[
+            G(\bm{x}) = g_{t_*}(\bm{x}) \quad \text{with} \quad t_* =
+            \argmin_{t \in \{1, 2, \dots, T\}} \hlb{\Eval(g_t^-)} .
+        \]
+        As in validation (\autoref{sec:validation}), \(g_t^-\) is the
+        hypothesis of friend \(t\) learned from the smaller training set
+        \(\Dtrain\), i.e.\ \(\mathcal{D}\) with the validation set \(\Dval\)
+        held out; the minus sign records the missing examples. \(\Eval\) is
+        then measured on \(\Dval\), which \(g_t^-\) has never seen, and the
+        selected friend's \(g_{t_*}\) is re-learned on all of
+        \(\mathcal{D}\).
+    \item \hlo{\textbf{Mix}} the predictions from all your friends
+        \hlr{\textbf{uniformly}}:
+        \[
+            G(\bm{x}) = \sign \Bigl( \sum_{t=1}^T \hlr{1} \cdot g_t(\bm{x})
+            \Bigr) .
+        \]
+        The weight \(\hlr{1}\) is each friend's number of ballots: every
+        friend gets exactly one vote, and the sign of the sum is the
+        majority.
+    \item \hlo{\textbf{Mix}} the predictions from all your friends
+        \hlr{\textbf{non-uniformly}}:
+        \[
+            G(\bm{x}) = \sign \Bigl( \sum_{t=1}^T \hlr{\alpha_t} \cdot
+            g_t(\bm{x}) \Bigr) \quad \text{with } \hlr{\alpha_t} \ge 0 .
+        \]
+        Here \(\hlr{\alpha_t}\) is the number of ballots of friend \(t\), so
+        different friends may cast different numbers of votes; it depends
+        on \(t\) only, so each friend casts the same number on every input
+        \(\bm{x}\).
+        \begin{itemize}
+            \item This includes \hlo{select}: take \(\hlr{\alpha_t} =
+                \llbracket \hlb{\Eval(g_t^-)} \text{ smallest}
+                \rrbracket\), which gives all the ballots to the selected
+                friend.
+            \item This includes \hlo{uniformly}: take \(\hlr{\alpha_t} =
+                1\).
+        \end{itemize}
+    \item \hlo{\textbf{Combine}} the predictions
+        \hlr{\textbf{conditionally}}:
+        \[
+            G(\bm{x}) = \sign \Bigl( \sum_{t=1}^T \hlr{q_t(\bm{x})} \cdot
+            g_t(\bm{x}) \Bigr) \quad \text{with } \hlr{q_t(\bm{x})} \ge 0 .
+        \]
+        The number of ballots \(\hlr{q_t(\bm{x})}\) now depends on both the
+        friend \(t\) and the input \(\bm{x}\): it can be a conditional
+        expression in \(t\) and \(\bm{x}\) that gives friend \(t\) different
+        numbers of votes under different conditions, e.g.\ \(q_t(\bm{x}) =
+        \llbracket \bm{x} \text{ is a tech stock} \rrbracket\) for a friend
+        who is trusted only on tech stocks.
+        \begin{itemize}
+            \item This includes \hlo{non-uniformly}: take \(\hlr{q_t(\bm{x})}
+                = \alpha_t\), a constant function.
+        \end{itemize}
+\end{itemize}
+Each line contains the one before it as a special case, so the four ways
+form a chain of ever larger families.
+
+\begin{moral}
+    Aggregation models: a \hlr{rich family}.
+\end{moral}
+
+\subsection{Recall: Selection by Validation}
+
+Selection is the aggregation we already know (\autoref{sec:validation}):
+\[
+    G(\bm{x}) = g_{t_*}(\bm{x}) \quad \text{with} \quad t_* =
+    \argmin_{t \in \{1, 2, \dots, T\}} \hlb{\Eval(g_t^-)} .
+\]
+\begin{itemize}
+    \item It is \hlo{\textbf{simple}} and popular.
+    \item Selecting by \(\Ein(g_t)\) instead of \(\hlb{\Eval(g_t^-)}\) would
+        pay a \hlo{\textbf{complexity price on \(\dvc\)}}, as
+        \autoref{sec:model-selection} showed: selection by \(\Ein\) is one
+        big learning algorithm on \(\mathcal{H}_1 \cup \dots \cup
+        \mathcal{H}_T\). :-)
+    \item Selection needs \hlo{\textbf{one strong}} \(g_t^-\) to guarantee a
+        small \(\hlb{\Eval}\), and through the validation bound a small
+        \(\Eout\). If every candidate is weak, the best of them is still
+        weak.
+\end{itemize}
+
+\begin{question}
+    \hlb{Selection} relies on one strong hypothesis; with
+    \hlb{aggregation}, can we do better with many (possibly weaker)
+    hypotheses?
+\end{question}
+
+\subsection{Why Might Aggregation Work?}
+
+Two pictures from the deck: on the left, three weak hypotheses mixed
+uniformly; on the right, many perceptrons returned by PLA (\autoref{alg:pla})
+with different random seeds, also mixed uniformly. Each grey line is the
+boundary of one \(g_t\), and the black line is the boundary of their vote
+\(G\).
+
+\begin{center}
+    \aggStumpPanel[4]\hspace{1.5cm}\aggPLAPanel[4]
+\end{center}
+
+In the left panel,
+\begin{itemize}
+    \item \hlo{\textbf{different weak hypotheses}} are mixed uniformly: three
+        axis-parallel decision stumps, two vertical lines at different
+        thresholds of \(x_1\) and one horizontal line in \(x_2\). Their vote
+        \(G(\bm{x})\) is a staircase that no single line can draw, so \(G\)
+        is `strong';
+    \item so aggregation acts like a \hlo{\textbf{feature transform (?)}}:
+        it enlarges what the model can express.
+\end{itemize}
+In the right panel,
+\begin{itemize}
+    \item \hlo{\textbf{different random-PLA hypotheses}} are mixed
+        uniformly. All of them separate the data, and their vote
+        \(G(\bm{x})\) is a line in the middle of the bundle, so \(G\) is
+        `moderate';
+    \item so aggregation acts like \hlo{\textbf{regularization (?)}}: of all
+        the separating lines, the vote picks one that sits away from both
+        classes, much like the large-margin line of
+        \autoref{sec:large-margin}.
+\end{itemize}
+
+Feature transform and regularization pull in opposite directions: one adds
+power, the other removes it. Aggregation can do either, depending on what it
+aggregates.
+
+\begin{moral}
+    Proper aggregation \(\Longrightarrow\) \hlo{better performance}.
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    Consider three decision stump hypotheses from \(\mathbb{R}\) to \(\{-1,
+    +1\}\): \(g_1(x) = \sign(1 - x)\), \(g_2(x) = \sign(1 + x)\), \(g_3(x) =
+    -1\). When mixing the three hypotheses uniformly, what is the resulting
+    \(G(x)\)?
+    \begin{enumerate}[(1)]
+        \item \(2 \llbracket \abs{x} \le 1 \rrbracket - 1\);
+        \item \(2 \llbracket \abs{x} \ge 1 \rrbracket - 1\);
+        \item \(2 \llbracket x \le -1 \rrbracket - 1\);
+        \item \(2 \llbracket x \ge +1 \rrbracket - 1\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). The `region' that gets two positive votes from \(g_1\) and \(g_2\)
+    is \(\abs{x} \le 1\), and thus \(G(x)\) is positive within the region
+    only: there the votes are \(+1, +1, -1\); for \(x > 1\) they are \(-1,
+    +1, -1\) and for \(x < -1\) they are \(+1, -1, -1\). We see that the
+    three decision stumps \(g_t\) can be aggregated to form a more
+    sophisticated hypothesis \(G\), an interval that no single stump
+    (\autoref{prop:rays}) can produce.
+\end{proof}
+
+\section{Uniform Blending}\label{sec:uniform-blending}
+
+\source{slides p.7--11}
+
+`Blending' means aggregating hypotheses \(g_t\) that are already known. The
+simplest choice from the chain of \autoref{sec:agg-motivation} gives every
+\(g_t\) the same weight.
+
+\subsection{Uniform Blending (Voting) for Classification}
+
+\begin{definition}[Uniform blending]
+    \hlo{\vocab{Uniform blending}}: known \(g_t\), each with \(1\) ballot,
+    \[
+        G(\bm{x}) = \sign \Bigl( \sum_{t=1}^T 1 \cdot g_t(\bm{x}) \Bigr) .
+    \]
+\end{definition}
+
+\begin{center}
+    \begin{minipage}[c]{0.6\textwidth}
+        \begin{itemize}
+            \item If all \(g_t\) are the same (\hlo{autocracy}), \(G\) is
+                just as good as one single \(g_t\): the vote adds nothing.
+            \item If the \(g_t\) are very different (\hlo{\textbf{diversity}}
+                \(+\) \hlo{\textbf{democracy}}), the majority can
+                \hlo{\textbf{correct}} the minority. On an input where only a
+                few \(g_t\) are wrong, the vote is still right; this is how
+                the three stumps in the picture produce the staircase.
+            \item Uniform voting gives similar results for multiclass
+                classification, where each \(g_t\) votes for one of \(K\)
+                classes:
+                \[
+                    G(\bm{x}) = \argmax_{1 \le k \le K} \sum_{t=1}^T
+                    \llbracket g_t(\bm{x}) = k \rrbracket .
+                \]
+        \end{itemize}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.36\textwidth}
+        \centering
+        \aggStumpPanel[3.6]
+    \end{minipage}
+\end{center}
+
+\begin{question}
+    How about \hlo{regression}?
+\end{question}
+
+\subsection{Uniform Blending for Regression}
+
+For a real-valued output there is nothing to vote on, so the uniform blend is
+the average:
+\[
+    G(\bm{x}) = \frac{1}{T} \sum_{t=1}^T g_t(\bm{x}) .
+\]
+\begin{itemize}
+    \item If all \(g_t\) are the same (\hlo{autocracy}), \(G\) is just as
+        good as one single \(g_t\).
+    \item If the \(g_t\) are very different (\hlo{\textbf{diversity}} \(+\)
+        \hlo{\textbf{democracy}}), then on a given \(\bm{x}\) some
+        \(g_t(\bm{x}) > f(\bm{x})\) and some \(g_t(\bm{x}) < f(\bm{x})\).
+        Their errors partly cancel, so the average \hlo{\textbf{could be}}
+        more accurate than the individual \(g_t\).
+\end{itemize}
+
+\begin{moral}
+    Diverse hypotheses: even simple \hlp{uniform blending} can be better
+    than any \hlr{single hypothesis}.
+\end{moral}
+
+The next subsection makes `could be' precise for the squared error.
+
+\subsection{Theoretical Analysis of Uniform Blending}
+
+\begin{notation}
+    For numbers \(a_1, \dots, a_T\) indexed by \(t\), write
+    \(\operatorname{avg}(a_t) = \frac{1}{T} \sum_{t=1}^T a_t\); thus \(G =
+    \operatorname{avg}(g_t)\). Throughout, \(f\) is a deterministic target
+    and the error is squared, so \(\Eout(h) = \mathop{\mathcal{E}}_{\bm{x}
+    \sim P} \bigl( h(\bm{x}) - f(\bm{x}) \bigr)^2\).
+\end{notation}
+
+Fix an input \(\bm{x}\) and write \(g_t\), \(G\), \(f\) for the numbers
+\(g_t(\bm{x})\), \(G(\bm{x})\), \(f(\bm{x})\). Then
+\[
+    \begin{aligned}
+        \operatorname{avg} \bigl( (g_t - f)^2 \bigr)
+        &= \operatorname{avg} \bigl( g_t^2 - 2 g_t f + f^2 \bigr)\\
+        &= \operatorname{avg} \bigl( g_t^2 \bigr) - 2 G f + f^2
+            && \qquad \text{\(\operatorname{avg}(g_t) = G\), \(f\) fixed}\\
+        &= \operatorname{avg} \bigl( g_t^2 \bigr) - G^2 + (G - f)^2
+            && \qquad -2Gf + f^2 = -G^2 + (G - f)^2\\
+        &= \operatorname{avg} \bigl( g_t^2 \bigr) - 2 G^2 + G^2 + (G -
+            f)^2\\
+        &= \operatorname{avg} \bigl( g_t^2 - 2 g_t G + G^2 \bigr) + (G -
+            f)^2 && \qquad 2G^2 = \operatorname{avg}(2 g_t G)\\
+        &= \operatorname{avg} \bigl( (g_t - G)^2 \bigr) + (G - f)^2 .
+    \end{aligned}
+\]
+
+\begin{lemma}\label{lem:uniform-blend}
+    For \(G = \operatorname{avg}(g_t)\) under the squared error,
+    \[
+        \operatorname{avg} \bigl( \Eout(g_t) \bigr) = \operatorname{avg}
+        \Bigl( \mathop{\mathcal{E}}_{\bm{x}} (g_t - G)^2 \Bigr) + \Eout(G)
+        \ \ge\ \Eout(G) .
+    \]
+\end{lemma}
+
+\begin{proof}
+    The display holds at every \(\bm{x}\). Take \(\mathop{\mathcal{E}}_{\bm{x}
+    \sim P}\) of both sides; expectation is linear, so it passes through
+    \(\operatorname{avg}\), and \(\mathop{\mathcal{E}}_{\bm{x}} (g_t - f)^2 =
+    \Eout(g_t)\), \(\mathop{\mathcal{E}}_{\bm{x}} (G - f)^2 = \Eout(G)\). The
+    inequality holds because the first term on the right is an average of
+    expectations of squares, hence \(\ge 0\).
+\end{proof}
+
+So the uniform blend is never worse than an \emph{average} \(g_t\), and it is
+better by exactly \(\operatorname{avg} \bigl( \mathop{\mathcal{E}}_{\bm{x}}
+(g_t - G)^2 \bigr)\), the spread of the \(g_t\) around their own average.
+This is the diversity of the previous subsection, now measured. The lemma
+does not say that \(G\) beats the \emph{best} \(g_t\); with no diversity
+the gain is zero.
+
+\subsection{Some Special \texorpdfstring{\(g_t\)}{g\_t}}
+
+\autoref{lem:uniform-blend} holds for any \(g_t\). Apply it to the \(g_t\)
+of a thought experiment. Consider a virtual iterative process that, for \(t
+= 1, 2, \dots, T\),
+\begin{enumerate}
+    \item requests a size-\(N\) data set \(\mathcal{D}_t\) from \(P^N\)
+        (i.i.d.);
+    \item obtains \(g_t\) by \(\mathcal{A}(\mathcal{D}_t)\).
+\end{enumerate}
+The \(g_t\) are then independent draws of the random hypothesis
+\(\mathcal{A}(\mathcal{D})\), so by the law of large numbers their average
+converges at every \(\bm{x}\):
+\[
+    \bar{g} = \lim_{T \to \infty} G = \lim_{T \to \infty} \frac{1}{T}
+    \sum_{t=1}^T g_t = \mathop{\mathcal{E}}_{\mathcal{D}}
+    \mathcal{A}(\mathcal{D}) .
+\]
+Letting \(T \to \infty\) in \autoref{lem:uniform-blend} replaces \(G\) by
+\(\bar{g}\), and each \(\operatorname{avg}\) over the independent \(g_t\)
+becomes an expectation over \(\mathcal{D}\):
+\[
+    \operatorname{avg} \bigl( \Eout(g_t) \bigr) = \operatorname{avg}
+    \Bigl( \mathop{\mathcal{E}}_{\bm{x}} (g_t - \bar{g})^2 \Bigr) +
+    \Eout(\bar{g}) .
+\]
+Read in words:
+\[
+    \text{expected performance of } \mathcal{A} = \text{expected deviation
+    to consensus} + \text{performance of consensus} .
+\]
+
+\begin{definition}[Bias and variance]
+    \(\bar{g}\) is the \vocab{consensus} of \(\mathcal{A}\).
+    \begin{itemize}
+        \item The performance of the consensus, \(\Eout(\bar{g})\), is called
+            the \vocab{bias}.
+        \item The expected deviation to the consensus,
+            \(\mathop{\mathcal{E}}_{\mathcal{D}}
+            \mathop{\mathcal{E}}_{\bm{x}} \bigl( \mathcal{A}(\mathcal{D})(\bm{x})
+            - \bar{g}(\bm{x}) \bigr)^2\), is called the \vocab{variance}.
+    \end{itemize}
+\end{definition}
+
+The bias is what \(\mathcal{A}\) gets wrong on average over data sets; the
+variance is how much its answer moves when the data set changes. Uniform
+blending attacks the second term: blending \(T\) independent \(g_t\) gives
+\[
+    \mathop{\mathcal{E}} \bigl( G(\bm{x}) - \bar{g}(\bm{x}) \bigr)^2 =
+    \frac{1}{T} \mathop{\mathcal{E}} \bigl( g_t(\bm{x}) - \bar{g}(\bm{x})
+    \bigr)^2 ,
+\]
+because the variance of a mean of \(T\) i.i.d.\ terms is \(1/T\) of the
+variance of one term. The bias \(\Eout(\bar{g})\) is untouched, since \(G\)
+and \(g_t\) share the consensus \(\bar{g}\).
+
+\begin{moral}
+    Uniform blending: reduces \hlo{variance} for more \hlo{stable
+    performance}.
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    Consider applying uniform blending \(G(\bm{x}) = \frac{1}{T}
+    \sum_{t=1}^T g_t(\bm{x})\) on linear regression hypotheses \(g_t(\bm{x})
+    = \operatorname{innerprod}(\bm{w}_t, \bm{x})\). Which of the following
+    property best describes the resulting \(G(\bm{x})\)?
+    \begin{enumerate}[(1)]
+        \item a constant function of \(\bm{x}\);
+        \item a linear function of \(\bm{x}\);
+        \item a quadratic function of \(\bm{x}\);
+        \item none of the other choices.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). By linearity of the inner product in its first argument,
+    \[
+        G(\bm{x}) = \operatorname{innerprod} \Bigl( \frac{1}{T} \sum_{t=1}^T
+        \bm{w}_t, \bm{x} \Bigr) ,
+    \]
+    which is clearly a linear function of \(\bm{x}\). Note that we write
+    `\(\operatorname{innerprod}\)' instead of the usual `transpose' notation to
+    avoid symbol conflict with \(T\) (number of hypotheses).
+\end{proof}
+
+So uniformly blending linear regressors adds no power, only stability: it
+stays inside the linear model, in line with \hlo{variance} reduction.
+
+\section{Linear and Any Blending}\label{sec:linear-blending}
+
+\source{slides p.12--17}
+
+Uniform blending gives every \(g_t\) one ballot, even a poor one. The next
+member of the chain gives each \(g_t\) its own weight, and the weights have to
+be learned.
+
+\subsection{Linear Blending}
+
+\begin{definition}[Linear blending]
+    \hlo{\vocab{Linear blending}}: known \(g_t\), each to be given
+    \(\hlo{\alpha_t}\) ballot,
+    \[
+        G(\bm{x}) = \sign \Bigl( \sum_{t=1}^T \hlo{\alpha_t} \cdot
+        g_t(\bm{x}) \Bigr) \quad \text{with } \hlo{\alpha_t} \ge 0 .
+    \]
+\end{definition}
+
+The natural way to compute `good' \(\alpha_t\) is to minimize the in-sample
+error of \(G\) over the weights,
+\(\min_{\hlo{\alpha_t} \ge 0} \Ein(\hlo{\bm{\alpha}})\). For regression,
+with the square error and without the sign, this becomes the left problem
+below; compare it with linear regression after a feature transform
+(\autoref{alg:feature-transform}) on the right:
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tabular}{@{}c@{\qquad}c@{}}
+        \textbf{linear blending for regression} & \textbf{LinReg \(+\)
+            transformation}\\[4pt]
+        \(\displaystyle \min_{\hlo{\alpha_t} \ge 0} \frac{1}{N}
+            \sum_{n=1}^N \Bigl( y_n - \sum_{t=1}^{\hlb{T}} \hlo{\alpha_t}
+            g_t(\bm{x}_n) \Bigr)^2\)
+        &
+        \(\displaystyle \min_{\hlo{w_i}} \frac{1}{N} \sum_{n=1}^N \Bigl(
+            y_n - \sum_{i=1}^{\hlb{\tilde{d}}} \hlo{w_i} \phi_i(\bm{x}_n)
+            \Bigr)^2\)
+    \end{tabular}
+    \end{adjustbox}
+\end{center}
+The two match term by term: the weights \(\alpha_t\) play \(w_i\), the
+hypotheses \(g_t\) play the features \(\phi_i\), and \(T\) plays
+\(\tilde{d}\). Only the constraint \(\alpha_t \ge 0\) is extra. This is the
+two-level learning of Platt's model (\autoref{alg:platt}), where a first
+model (there the SVM) turns each \(\bm{x}\) into features and a second, linear
+model is fitted on them.
+
+\begin{moral}
+    Linear blending = LinModel + \hlr{hypotheses} as transform +
+    \hlo{constraints}.
+\end{moral}
+
+\subsection{Constraint on \texorpdfstring{\(\alpha_t\)}{alpha\_t}}
+
+With a general error measure, linear blending is
+\[
+    \min_{\hlo{\alpha_t} \ge 0} \quad \frac{1}{N} \sum_{n=1}^N \err \Bigl(
+    y_n, \sum_{t=1}^T \hlo{\alpha_t} g_t(\bm{x}_n) \Bigr) .
+\]
+For binary classification the constraint is unnecessary. If
+\(\hlo{\alpha_t} < 0\), then
+\[
+    \hlo{\alpha_t} g_t(\bm{x}) = \abs{\hlo{\alpha_t}} \bigl( -g_t(\bm{x})
+    \bigr) .
+\]
+\begin{itemize}
+    \item A negative \(\hlo{\alpha_t}\) for \(g_t\) is the same as a positive
+        \(\abs{\hlo{\alpha_t}}\) for \(-g_t\), the hypothesis that always
+        says the opposite of \(g_t\). Allowing negative weights only adds the
+        flipped hypotheses \(-g_t\) to the pool.
+    \item \hlo{\textbf{If you have a stock up/down classifier with \(99\%\)
+        error, tell me! :-)}} Its flip \(-g_t\) has \(1\%\) error, and a
+        negative \(\alpha_t\) uses exactly that.
+\end{itemize}
+
+\begin{moral}
+    In practice, often\\
+    linear blending = LinModel + \hlr{hypotheses} as transform
+    \(\cancel{\text{\hlo{+ constraints}}}\).
+\end{moral}
+
+\subsection{Linear Blending versus Selection}
+
+In practice, the \(g_t\) are often themselves learned by minimum \(\Ein\),
+each from its own model:
+\[
+    g_1 \in \mathcal{H}_1, g_2 \in \mathcal{H}_2, \dots, g_T \in
+    \mathcal{H}_T .
+\]
+\begin{itemize}
+    \item Recall \hlp{\textbf{selection by minimum \(\Ein\)}}
+        (\autoref{sec:model-selection}): it is the best of best, and pays
+        \(\dvc \bigl( \bigcup_{t=1}^T \mathcal{H}_t \bigr)\).
+    \item Recall that linear blending includes \hlp{selection} as a special
+        case, by setting
+        \[
+            \hlo{\alpha_t} = \llbracket \Eval(g_t^-) \text{ smallest}
+            \rrbracket .
+        \]
+    \item So the complexity price of linear blending with \(\Ein\)
+        (aggregation of best) is at least as large:
+        \[
+            \ge \dvc \Bigl( \bigcup_{t=1}^T \mathcal{H}_t \Bigr) .
+        \]
+        Linear blending by \(\Ein\) chooses from \(\bigl\{ \sign(\sum_t
+        \alpha_t h_t) : h_t \in \mathcal{H}_t \bigr\}\). That set contains
+        every \(h \in \mathcal{H}_t\) (put \(\alpha_t = 1\) and all other
+        weights \(0\)), so it contains \(\bigcup_t \mathcal{H}_t\), and a
+        larger hypothesis set has a VC dimension at least as large.
+\end{itemize}
+
+\begin{moral}
+    Like \hlp{selection}, blending practically done with \((\Eval\) instead
+    of \(\Ein) + (g_t^-\) from minimum \(E_{\mathrm{train}})\).
+\end{moral}
+
+That is, split \(\mathcal{D}\) as in validation: learn each \(g_t^-\) on
+\(\Dtrain\), and learn the blending weights on \(\Dval\), whose examples
+none of the \(g_t^-\) has seen.
+
+\subsection{Any Blending}
+
+The validation recipe makes blending a learning problem of its own. Given
+\(g_1^-, g_2^-, \dots, g_T^-\) from \(\Dtrain\), transform each \((\bm{x}_n,
+y_n)\) in \(\Dval\) to
+\[
+    \bigl( \bm{z}_n = \bm{\Phi}^-(\bm{x}_n), y_n \bigr), \quad \text{where }
+    \bm{\Phi}^-(\bm{x}) = \bigl( g_1^-(\bm{x}), \dots, g_T^-(\bm{x}) \bigr) .
+\]
+Any model can now be trained on \(\{(\bm{z}_n, y_n)\}\). A linear model gives
+linear blending; an arbitrary model gives \vocab{any blending}, also called
+\vocab{stacking}.
+
+\begin{algorithm}[H]
+    \caption{Linear Blending}\label{alg:linear-blending}
+    compute \(\hlr{\bm{\alpha}} = \operatorname{LinearModel} \bigl(
+        \{(\bm{z}_n, y_n)\} \bigr)\)\;
+    \Return \(G_{\mathrm{LINB}}(\bm{x}) =
+        \operatorname{LinearHypothesis}_{\hlr{\bm{\alpha}}} \bigl(
+        \bm{\Phi}(\bm{x}) \bigr)\)\;
+\end{algorithm}
+
+\begin{algorithm}[H]
+    \caption{Any Blending (\hlo{Stacking})}\label{alg:any-blending}
+    compute \(\hlo{\tilde{g}} = \hlo{\textbf{AnyModel}} \bigl(
+        \{(\bm{z}_n, y_n)\} \bigr)\)\;
+    \Return \(G_{\mathrm{ANYB}}(\bm{x}) = \hlo{\tilde{g}} \bigl(
+        \bm{\Phi}(\bm{x}) \bigr)\)\;
+\end{algorithm}
+In both algorithms, \(\bm{\Phi}(\bm{x}) = \bigl( g_1(\bm{x}), \dots,
+g_T(\bm{x}) \bigr)\). The weights are learned on \(\bm{\Phi}^-\), built from
+the \(g_t^-\), but the returned hypothesis uses \(\bm{\Phi}\), built from the
+\(g_t\) re-trained on all of \(\mathcal{D}\). This is the same final step as
+in validation, which reports \(g_{m^*}\) trained on \(\mathcal{D}\) rather
+than \(g_{m^*}^-\).
+
+\begin{moral}
+    Any blending:
+    \begin{itemize}
+        \item \hlo{powerful}, achieves conditional blending;
+        \item but \hlo{danger of overfitting}, as always :-(
+    \end{itemize}
+\end{moral}
+
+A non-linear \(\tilde{g}\) can weight \(g_t\) differently in different parts
+of the \(\bm{z}\)-space, which is the conditional blending \(q_t(\bm{x})\) of
+\autoref{sec:agg-motivation}. That power is paid for in the usual way: a
+complex \(\tilde{g}\) on a small \(\Dval\) overfits.
+
+\subsection{Blending in Practice}
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \blendpipeline
+    \end{adjustbox}\\[2pt]
+    {\small (Chen et al., \emph{A linear ensemble of individual and blended
+    models for music rating prediction}, 2012)}
+\end{center}
+
+The pipeline is the world-champion solution of NTU to KDDCup 2011 Track 1, a
+task of predicting the ratings that users give to music items. Many single
+models are trained on the data set; their predictions are blended on a
+validation set; the single models and the validation-set blends are blended
+again on the test set; the result is post-processed.
+
+\begin{eg}[KDDCup 2011 Track 1: World Champion Solution by NTU]
+    Two blending stages of this pipeline made the difference.
+    \begin{itemize}
+        \item \hlb{Validation set blending}, a special \hlo{any blending
+            model}, improved the squared test error
+            \[
+                \Etest \text{ (squared)}: \hlo{519.45} \Longrightarrow
+                456.24 .
+            \]
+            It helped \textbf{secure the lead} in the last two weeks.
+        \item \hlb{Test set blending}, a linear blending using
+            \(\tilde{E}_{\mathrm{test}}\), improved it further:
+            \[
+                \Etest \text{ (squared)}: 456.24 \Longrightarrow 442.06 .
+            \]
+            It helped \textbf{turn the tables} in the last hour.
+    \end{itemize}
+\end{eg}
+
+The test labels are hidden in a competition, but the organizers report a
+score for each submitted prediction. \(\tilde{E}_{\mathrm{test}}\) denotes
+such an estimate of the test error, and test set blending fits the linear
+weights to it.
+
+\begin{moral}
+    Blending `useful' in practice, \hlo{despite the computational burden}.
+\end{moral}
+
+\begin{exercise}[Fun Time]
+    Consider three decision stump hypotheses from \(\mathbb{R}\) to \(\{-1,
+    +1\}\): \(g_1(x) = \sign(1 - x)\), \(g_2(x) = \sign(1 + x)\), \(g_3(x) =
+    -1\). When \(x = 0\), what is the resulting \(\bm{\Phi}(x) = \bigl(
+    g_1(x), g_2(x), g_3(x) \bigr)\) used in the returned hypothesis of
+    linear/any blending?
+    \begin{enumerate}[(1)]
+        \item \((+1, +1, +1)\);
+        \item \((+1, +1, -1)\);
+        \item \((+1, -1, -1)\);
+        \item \((-1, -1, -1)\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). \(g_1(0) = \sign(1) = +1\), \(g_2(0) = \sign(1) = +1\) and \(g_3(0)
+    = -1\). Too easy? :-)
+\end{proof}
+
+\Needspace{12\baselineskip}
+\section{Bagging (Bootstrap Aggregation)}\label{sec:bagging}
+
+\source{slides p.18--22}
+
+\subsection{What We Have Done}
+
+Blending \hlr{aggregates after getting \(g_t\)}. A learning model could
+instead \hlb{aggregate as well as getting \(g_t\)}, producing the \(g_t\)
+for the purpose of being aggregated. The three aggregation types of
+\autoref{sec:agg-motivation} give the table below; the learning column is
+still empty.
+
+\begin{center}
+    \solidrules
+    \begin{tabular}{c||c|c}
+        \toprule
+        aggregation type & \hlr{blending} & \hlb{learning}\\
+        \midrule
+        uniform & voting/averaging & \hlb{\textbf{?}}\\
+        non-uniform & linear & \hlb{\textbf{?}}\\
+        conditional & stacking & \hlb{\textbf{?}}\\
+        \bottomrule
+    \end{tabular}
+\end{center}
+
+When learning \(g_t\) for uniform aggregation, \hlb{diversity} is important:
+\autoref{lem:uniform-blend} gains nothing from identical \(g_t\). Diversity
+can come from several sources.
+\begin{itemize}
+    \item \hlb{Diversity} by different models: \(g_1 \in \mathcal{H}_1, g_2
+        \in \mathcal{H}_2, \dots, g_T \in \mathcal{H}_T\).
+    \item \hlb{Diversity} by different parameters: e.g.\ gradient descent
+        (\autoref{def:gd}) with \(\eta = 0.001, 0.01, \dots, 10\).
+    \item \hlb{Diversity} by algorithmic randomness: e.g.\ random PLA with
+        different random seeds, as in the right picture of
+        \autoref{sec:agg-motivation}.
+    \item \hlb{Diversity} by data randomness: e.g.\ the within-cross-validation
+        hypotheses \(g_v^-\) of \(V\)-fold cross validation
+        (\autoref{sec:vfold}), each trained on a different part of
+        \(\mathcal{D}\).
+\end{itemize}
+
+\begin{moral}
+    Next: \hlb{diversity} by data randomness \hlr{without \(g^-\)}.
+\end{moral}
+
+The \(g_v^-\) are diverse but each is trained on fewer than \(N\) examples.
+The goal is diversity from the data without giving up any data.
+
+\subsection{Revisit of Bias-Variance}
+
+The decomposition of \autoref{sec:uniform-blending}, once more:
+\[
+    \begin{aligned}
+        \hlb{\text{expected performance of } \mathcal{A}} &= \hlb{\text{expected
+            \hlr{deviation} to \hlp{consensus}}}\\
+        &\quad + \text{performance of \hlp{consensus}} ,\\
+        \hlp{\text{consensus } \bar{g}} &= \hlb{\text{expected } g_t
+            \text{ from } \mathcal{D}_t \sim P^N} .
+    \end{aligned}
+\]
+\begin{itemize}
+    \item The \hlp{consensus} is more stable than the direct
+        \(\mathcal{A}(\mathcal{D})\): it has no variance term. But it comes
+        from many more \(\mathcal{D}_t\) than the one \(\mathcal{D}\) on hand.
+    \item We want to approximate \(\bar{g}\) by
+        \begin{itemize}
+            \item a finite (large) \(T\) instead of the limit
+                \(T \to \infty\);
+            \item an approximate \(g_t = \mathcal{A}(\mathcal{D}_t)\) from
+                \(\mathcal{D}_t \sim P^N\), using only \(\mathcal{D}\).
+        \end{itemize}
+\end{itemize}
+
+\begin{moral}
+    \hlr{Bootstrapping}: a statistical tool that \hlr{re-samples from
+    \(\mathcal{D}\) to `simulate' \(\mathcal{D}_t\)}.
+\end{moral}
+
+\subsection{Bootstrap Aggregation}
+
+\begin{definition}[Bootstrap sample]
+    A \vocab{bootstrap sample} \(\tilde{\mathcal{D}}_t\) re-samples \(N\)
+    examples from \(\mathcal{D}\) \textbf{uniformly with replacement}; an
+    arbitrary size \(N'\) can also be used instead of the original \(N\).
+\end{definition}
+
+Sampling with replacement is what makes the bootstrap samples differ: an
+example may appear several times in \(\tilde{\mathcal{D}}_t\) or not at all.
+A given example is missed by all \(N\) draws with probability \((1 -
+1/N)^N\), which tends to \(1/e \approx 0.368\), so a bootstrap sample of
+size \(N\) contains only about \(63\%\) of the distinct examples of
+\(\mathcal{D}\).
+
+Replacing the virtual data sets of \autoref{sec:uniform-blending} by bootstrap
+samples turns the thought experiment into an algorithm:
+
+\begin{algorithm}[H]
+    \caption{Virtual Aggregation}\label{alg:virtual-agg}
+    \For{\(t = 1, 2, \dots, T\)}{
+        request size-\(N\) data \(\mathcal{D}_t\) from \(P^N\)
+            (i.i.d.)\;
+        obtain \(g_t\) by \(\mathcal{A}(\mathcal{D}_t)\)\;
+    }
+    \Return \(G = \operatorname{Uniform}(\{g_t\})\)\;
+\end{algorithm}
+
+\begin{algorithm}[H]
+    \caption{\hlb{Bootstrap} Aggregation}\label{alg:bagging}
+    \For{\(t = 1, 2, \dots, T\)}{
+        request size-\(\hlp{N'}\) data \(\tilde{\mathcal{D}}_t\) from
+            \hlb{bootstrapping}\;
+        obtain \(g_t\) by \(\mathcal{A}(\tilde{\mathcal{D}}_t)\)\;
+    }
+    \Return \(G = \operatorname{Uniform}(\{g_t\})\)\;
+\end{algorithm}
+The left process is \hlo{\textbf{virtual}}: it needs fresh data from \(P\) that
+we do not have. The right one is \hlo{\textbf{physical}}: every step can be
+run with \(\mathcal{D}\) alone. \(\operatorname{Uniform}(\{g_t\})\) is the
+uniform blend of \autoref{sec:uniform-blending}, a vote for classification
+and an average for regression.
+
+\begin{moral}
+    Bootstrap aggregation (\vocab{BAGging}): a simple \hlo{meta algorithm} on
+    top of \hlo{base algorithm} \(\mathcal{A}\).
+\end{moral}
+
+\subsection{Bagging Pocket in Action}
+
+The base algorithm here is the pocket algorithm (\autoref{alg:pocket}), run
+for \(T_{\mathrm{POCKET}} = 1000\) iterations on each of \(T_{\mathrm{BAG}} =
+25\) bootstrap samples. Each grey line is one \(g_t\); the black boundary is
+their vote \(G\).
+
+\begin{center}
+    \bagPocketPanel[5]\\[4pt]
+    \(T_{\mathrm{POCKET}} = 1000\); \(T_{\mathrm{BAG}} = 25\)
+\end{center}
+
+\begin{itemize}
+    \item Bagging produces very \hlb{diverse} \(g_t\): the \(25\) lines point
+        in many directions, because each bootstrap sample leaves out a
+        different part of the data and the pocket algorithm reacts to it.
+    \item Aggregating these binary classifiers gives a proper
+        \hlo{\textbf{non-linear}} boundary, a staircase that follows the gap
+        between the two classes, although every \(g_t\) is a line.
+\end{itemize}
+
+\begin{moral}
+    Bagging works reasonably well \hlo{if base algorithm sensitive to data
+    randomness}.
+\end{moral}
+
+An algorithm that returns nearly the same \(g\) on every bootstrap sample has
+little variance to remove, and bagging it changes little.
+
+\begin{exercise}[Fun Time]
+    When using bootstrapping to re-sample \(N\) examples
+    \(\tilde{\mathcal{D}}_t\) from a data set \(\mathcal{D}\) with \(N\)
+    examples, what is the probability of getting \(\tilde{\mathcal{D}}_t\)
+    exactly the same as \(\mathcal{D}\)?
+    \begin{enumerate}[(1)]
+        \item \(0 / N^N = 0\);
+        \item \(1 / N^N\);
+        \item \(N! / N^N\);
+        \item \(N^N / N^N = 1\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (3). Consider re-sampling in an ordered manner for \(N\) steps. Then
+    there are \(N^N\) possible outcomes \(\tilde{\mathcal{D}}_t\), each with
+    equal probability. Most importantly, \(N!\) of the outcomes are
+    permutations of the original \(\mathcal{D}\), and thus the answer.
+\end{proof}
+
+By Stirling's formula \(N! / N^N \approx \sqrt{2 \pi N} \, e^{-N}\), so for
+any realistic \(N\) the bootstrap samples are practically never \(\mathcal{D}\)
+itself.
+
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Motivation of Aggregation] \hlo{\textbf{aggregated \(G\) strong
+        and/or moderate}}.
+    \item[Uniform Blending] \hlo{\textbf{diverse hypotheses, `one vote, one
+        value'}}.
+    \item[Linear and Any Blending] \hlo{\textbf{two-level learning with
+        hypotheses as transform}}.
+    \item[Bagging (Bootstrap Aggregation)] \hlo{\textbf{bootstrapping for
+        diverse hypotheses}}.
+\end{description}
+
+Bagging fills the `uniform' row of the learning column, getting diversity
+from the data alone. It does not aim for it: each \(g_t\) is learned without
+regard to the others. The next chapter fills the `non-uniform' row by making
+each new \(g_t\) deliberately different from the previous ones, and weighting
+it by how well it does. \hlo{\textbf{Next: getting more diverse hypotheses to
+make \(G\) strong.}}

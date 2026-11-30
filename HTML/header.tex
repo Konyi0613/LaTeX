@@ -2113,6 +2113,411 @@
 			\smsvmcell{\smsvmCii}{#8} & \smsvmcell{\smsvmCiii}{#9}
 	\end{tabular}}}
 
+% \softViolationPanel[scale]: the deck's `margin violation' picture (ML lec_20
+% Soft-Margin SVM (2/2), lec_21 Slack Variables): eleven points measured from
+% the slide, the grey fat boundary of half-width 0.144 around the line through
+% (0.08,0) with direction (0.81,1), and the arrow from the circle inside the
+% band to the band's edge.
+\newcommand{\softViolationPanel}[1][4]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\begin{scope}
+			\clip (0,0) rectangle (1,1);
+			\fill[fatband] (-0.267,-0.2) -- (0.867,1.2)
+				-- (1.237,1.2) -- (0.103,-0.2) -- cycle;
+			\draw[sepline] (0.08,0) -- (0.89,1);
+		\end{scope}
+		\draw[plotbox] (0,0) rectangle (1,1);
+		\foreach \p in {(0.141,0.908), (0.408,0.919), (0.528,0.877),
+			(0.373,0.754), (0.106,0.585), (0.123,0.349)}
+			{\node[dneg] at \p {\(\times\)};}
+		\foreach \p in {(0.887,0.585), (0.496,0.440), (0.496,0.254),
+			(0.641,0.113), (0.873,0.127)}{\node[dpos] at \p {};}
+		\draw[-{Stealth[length=1.3mm]}, violet!80!black, thick]
+			(0.505,0.433) -- (0.571,0.379);
+		\node[font=\scriptsize\bfseries, text=violet!80!black, anchor=west]
+			at (0.585,0.395) {violation};
+	\end{tikzpicture}}
+
+% Error measures as functions of ys, on the deck's axes (ML lec_21, SVM versus
+% logistic regression): errplotaxis is the frame ys in [-3,3], err in [0,6];
+% the three \addplot macros are err_0/1 (black step), the hinge error
+% max(1-ys,0) (violet) and the scaled cross-entropy log2(1+exp(-ys)) (orange).
+\pgfplotsset{
+	errplotaxis/.style={
+		width=6.4cm, height=5cm,
+		xmin=-3, xmax=3, ymin=0, ymax=6,
+		axis lines=left, xtick={-3,-2,-1,0,1,2,3}, ytick={0,1,2,4,6},
+		tick label style={font=\scriptsize},
+		xlabel={\(ys\)}, ylabel={\(\err\)}, label style={font=\small},
+		legend style={font=\scriptsize, draw=none, fill=none,
+			at={(0.98,0.98)}, anchor=north east},
+		legend cell align=left},
+}
+\newcommand{\errplotZeroOne}{\addplot[black, thick, const plot]
+	coordinates {(-3,1) (0,1) (0,0) (3,0)};}
+\newcommand{\errplotHinge}{\addplot[violet!85!black, thick]
+	coordinates {(-3,4) (1,0) (3,0)};}
+\newcommand{\errplotSCE}{\addplot[orange!90!black, thick, domain=-3:3,
+	samples=80] {ln(1 + exp(-x))/ln(2)};}
+
+% ── Aggregation pictures (Blending and Bagging chapter on) ─────────────────
+%   aggweak — a thin grey line: the boundary of one hypothesis g_t
+%   aggG    — the black boundary of the aggregated G (= sepline)
+% Coordinates read off the vector graphics of 207_handout.pdf, rescaled so
+% that each plot frame is [0,1]^2.
+%   \aggStumpPanel[scale]: p.6 left (and p.8) --- three stumps x1 = 0.379,
+%       x1 = 0.619, x2 = 0.5 (positive to the right / above), and their
+%       majority vote, positive on {x1 > 0.379, x2 > 0.5} u {x1 > 0.619}.
+%   \aggPLAPanel[scale]: p.6 right --- 21 random-PLA lines, all through the
+%       centre (0.5, 0.5) at the angles listed, and their vote, the line at
+%       50.04 degrees (positive below/right of it).
+%   \bagPocketPanel[scale]: p.25 --- the 25 bagged pocket lines (each given by
+%       its two ends on the frame) and the voted boundary, a polyline.
+\tikzset{
+	aggweak/.style={draw=black!28, thin},
+	aggG/.style={sepline},
+}
+\newcommand{\aggframe}[1]{%
+	\begin{scope}\clip (0,0) rectangle (1,1);#1\end{scope}%
+	\draw[plotbox] (0,0) rectangle (1,1);}
+\newcommand{\aggStumpPanel}[1][2.8]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{%
+			\draw[aggweak] (0.379,0) -- (0.379,1) (0.619,0) -- (0.619,1)
+				(0,0.5) -- (1,0.5);
+			\draw[aggG] (0.379,1) -- (0.379,0.5) -- (0.619,0.5) -- (0.619,0);}
+		\foreach \p in {(0.135,0.235), (0.176,0.798), (0.238,0.689),
+			(0.247,0.453), (0.287,0.603), (0.291,0.283), (0.297,0.429),
+			(0.312,0.695), (0.469,0.317), (0.555,0.467)}
+			{\node[dneg] at \p {\(\times\)};}
+		\foreach \p in {(0.524,0.890), (0.579,0.738), (0.710,0.666),
+			(0.802,0.336), (0.870,0.361)}{\node[dpos] at \p {};}
+	\end{tikzpicture}}
+\newcommand{\aggPLAPanel}[1][2.8]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{%
+			\foreach \a in {38.28, 40.03, 41.41, 41.49, 43.68, 44.37, 44.76,
+				45.65, 45.79, 46.74, 50.04, 50.23, 51.66, 57.35, 59.70, 59.94,
+				63.98, 64.98, 65.40, 66.73, 68.44}
+				{\draw[aggweak, shift={(0.5,0.5)}] (\a+180:0.8) -- (\a:0.8);}
+			\draw[aggG, shift={(0.5,0.5)}] (230.04:0.8) -- (50.04:0.8);}
+		\foreach \p in {(0.135,0.235), (0.176,0.798), (0.238,0.689),
+			(0.247,0.453), (0.287,0.603), (0.297,0.429), (0.312,0.695),
+			(0.524,0.890), (0.579,0.738)}{\node[dneg] at \p {\(\times\)};}
+		\foreach \p in {(0.451,0.283), (0.629,0.317), (0.714,0.467),
+			(0.870,0.666), (0.961,0.336)}{\node[dpos] at \p {};}
+	\end{tikzpicture}}
+\newcommand{\bagPocketPanel}[1][3.6]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{%
+			\foreach \ax/\ay/\bx/\by in {0.675/1/0.976/0,
+				0.446/1/0.553/0, 0.463/1/1/0.109, 0/0.666/1/0.333,
+				0/0.497/1/0.502, 0.345/1/1/0.231, 0/0.653/1/0.346,
+				0/0.974/1/0.436, 0.416/1/1/0.253, 0/0.857/1/0.142,
+				0.531/1/1/0.164, 0.5/1/0.499/0, 0.453/1/0.878/0,
+				0/0.970/1/0.029, 0/0.992/1/0.007, 0.396/1/0.961/0,
+				0/0.903/1/0.096, 0.485/1/0.514/0, 0.543/1/1/0.103,
+				0.380/1/1/0.265, 0.011/1/0.988/0, 0.630/1/0.871/0,
+				0/0.812/1/0.188, 0.172/1/0.827/0, 0.581/1/0.732/0}
+				{\draw[aggweak] (\ax,\ay) -- (\bx,\by);}
+			\draw[aggG] (0.380,1.000) -- (0.430,0.941) -- (0.458,0.891)
+				-- (0.461,0.863) -- (0.490,0.827) -- (0.493,0.709)
+				-- (0.500,0.705) -- (0.500,0.501) -- (0.656,0.500)
+				-- (0.664,0.450) -- (0.721,0.425) -- (0.775,0.328)
+				-- (0.795,0.315) -- (0.803,0.283) -- (0.912,0.205)
+				-- (0.930,0.153) -- (1.000,0.096);}
+		\foreach \p in {(0.295,0.555), (0.336,0.603), (0.398,0.235),
+			(0.407,0.826), (0.447,0.267), (0.451,0.890), (0.457,0.283),
+			(0.472,0.453), (0.478,0.343), (0.496,0.276), (0.629,0.361),
+			(0.684,0.436)}{\node[dneg] at \p {\(\times\)};}
+		\foreach \p in {(0.589,0.564), (0.627,0.851), (0.714,0.695),
+			(0.739,0.602), (0.826,0.733), (0.870,0.798), (0.961,0.689)}
+			{\node[dpos] at \p {};}
+	\end{tikzpicture}}
+% \blendpipeline: the `Blending in Practice' flow of the NTU KDDCup 2011
+% solution (207_handout.pdf p.19, a raster there): single models are trained
+% on the data set, blended on the validation set, the two outputs blended
+% again on the test set, then post-processed.  Box colours follow the slide.
+\newcommand{\blendpipeline}{%
+	\begin{tikzpicture}[font=\small\bfseries,
+			bp/.style={draw=##1!70!black, fill=##1!22, rounded corners=2pt,
+				align=center, minimum height=11mm, inner sep=3pt}]
+		\node[bp=Plum, minimum width=17mm, minimum height=21mm] (D) at (0,0)
+			{Data-Set};
+		\node[bp=Orange, minimum width=19mm] (S) at (2.8,0.5)
+			{Single\\Models};
+		\node[bp=YellowGreen, minimum width=19mm] (V) at (5.4,-0.5)
+			{Val.-Set\\Blending};
+		\node[bp=CornflowerBlue, minimum width=19mm, minimum height=21mm] (T)
+			at (8.1,0) {Test-Set\\Blending};
+		\node[bp=Lavender, minimum width=19mm, minimum height=21mm] (P)
+			at (10.8,0) {Post-\\Processing};
+		\draw[mlarrow] (D.east |- S) -- (S.west);
+		\draw[mlarrow] (D.east |- V) -- (V.west);
+		\draw[mlarrow] ([yshift=3mm]S.east) -- ([yshift=3mm]S.east -| T.west);
+		\draw[mlarrow] ([yshift=-3mm]S.east) -- ([yshift=-3mm]S.east -| V.west);
+		\draw[mlarrow] (V.east) -- (V.east -| T.west);
+		\draw[mlarrow] (T) -- (P);
+	\end{tikzpicture}}
+
+% ── Adaptive Boosting pictures (Adaptive Boosting chapter) ─────────────────
+% The fruit class (208_handout.pdf, slides 2--6 by the footer numbers).  The
+% twenty Flickr photos are lifted from the handout (Figures/fruit_apple_NN.jpg, fruit_other_NN.jpg, in
+% the slide's row order).  \fruitcredit{file}{author}{flickr id} is one photo
+% of the credit gallery.  \fruitClassOne ... \fruitClassFour are the 4x5 grids
+% of slides 3--6 at the deck's own positions (read with `mutool trace'): apples in
+% rows 1--2, non-apples in rows 3--4; photo size is the example's current
+% weight (base 22.7bp), and \fruitmiss{col/row,...} (0-based) paints blue the
+% cells the current student's rule gets wrong.  Draw them with \fruitgrid{..}.
+\newlength{\fruitunit}\setlength{\fruitunit}{1.35bp}
+\newcommand{\fruitpic}[4]{\node[anchor=south west, inner sep=0pt] at (#1,#2)
+	{\includegraphics[width=#3\fruitunit]{Figures/#4.jpg}};}
+\newcommand{\fruitmiss}[1]{\foreach \c/\r in {#1}
+	{\fill[blue] (45.97*\c,32.41*\r) rectangle ++(45.97,32.41);}}
+\newcommand{\fruitgrid}[1]{%
+	\begin{tikzpicture}[x=\fruitunit, y=-\fruitunit]
+		\path (0,0) rectangle (229.85,132);#1
+	\end{tikzpicture}}
+\newcommand{\fruitcredit}[3]{%
+	\begin{tabular}[t]{@{}c@{}}
+		\includegraphics[width=1.35cm]{Figures/#1.jpg}\\[1pt]
+		{\scriptsize #2}\\[-1pt]
+		{\tiny\href{https://flic.kr/p/#3}{\nolinkurl{https://flic.kr/p/#3}}}
+	\end{tabular}}
+\newcommand{\fruitClassOne}{%
+	\fruitmiss{2/1,4/1,3/2,4/2,0/3,2/3}%
+	\fruitpic{6.0}{28.3}{22.7}{fruit_apple_01}%
+	\fruitpic{51.9}{28.3}{22.7}{fruit_apple_02}%
+	\fruitpic{97.9}{28.3}{22.7}{fruit_apple_03}%
+	\fruitpic{143.9}{28.3}{22.7}{fruit_apple_04}%
+	\fruitpic{189.9}{28.3}{22.7}{fruit_apple_05}%
+	\fruitpic{6.0}{60.8}{22.7}{fruit_apple_06}%
+	\fruitpic{51.9}{60.8}{22.7}{fruit_apple_07}%
+	\fruitpic{97.9}{60.8}{22.7}{fruit_apple_08}%
+	\fruitpic{143.9}{60.8}{22.7}{fruit_apple_09}%
+	\fruitpic{189.9}{60.8}{22.7}{fruit_apple_10}%
+	\fruitpic{6.0}{93.2}{22.7}{fruit_other_01}%
+	\fruitpic{51.9}{93.2}{22.7}{fruit_other_02}%
+	\fruitpic{97.9}{93.2}{22.7}{fruit_other_03}%
+	\fruitpic{143.9}{93.2}{22.7}{fruit_other_04}%
+	\fruitpic{189.9}{93.2}{22.7}{fruit_other_05}%
+	\fruitpic{6.0}{125.6}{22.7}{fruit_other_06}%
+	\fruitpic{51.9}{125.6}{22.7}{fruit_other_07}%
+	\fruitpic{97.9}{125.6}{22.7}{fruit_other_08}%
+	\fruitpic{143.9}{125.6}{22.7}{fruit_other_09}%
+	\fruitpic{189.9}{125.6}{22.7}{fruit_other_10}%
+}
+\newcommand{\fruitClassTwo}{%
+	\fruitmiss{4/0,3/1,0/3,1/3}%
+	\fruitpic{6.0}{28.3}{11.3}{fruit_apple_01}%
+	\fruitpic{51.9}{28.3}{11.3}{fruit_apple_02}%
+	\fruitpic{97.9}{28.3}{11.3}{fruit_apple_03}%
+	\fruitpic{143.9}{28.3}{11.3}{fruit_apple_04}%
+	\fruitpic{189.9}{28.3}{11.3}{fruit_apple_05}%
+	\fruitpic{6.0}{60.8}{11.3}{fruit_apple_06}%
+	\fruitpic{51.9}{60.8}{11.3}{fruit_apple_07}%
+	\fruitpic{97.9}{60.8}{28.3}{fruit_apple_08}%
+	\fruitpic{143.9}{60.8}{11.3}{fruit_apple_09}%
+	\fruitpic{189.9}{60.8}{28.3}{fruit_apple_10}%
+	\fruitpic{6.0}{93.2}{11.3}{fruit_other_01}%
+	\fruitpic{51.9}{93.2}{11.3}{fruit_other_02}%
+	\fruitpic{97.9}{93.2}{11.3}{fruit_other_03}%
+	\fruitpic{143.9}{93.2}{28.3}{fruit_other_04}%
+	\fruitpic{189.9}{93.2}{28.3}{fruit_other_05}%
+	\fruitpic{6.0}{125.6}{28.3}{fruit_other_06}%
+	\fruitpic{51.9}{125.6}{11.3}{fruit_other_07}%
+	\fruitpic{97.9}{125.6}{28.3}{fruit_other_08}%
+	\fruitpic{143.9}{125.6}{11.3}{fruit_other_09}%
+	\fruitpic{189.9}{125.6}{11.3}{fruit_other_10}%
+}
+\newcommand{\fruitClassThree}{%
+	\fruitmiss{0/0,1/0,2/0,3/0,0/1,1/1,2/1,4/1,2/2,4/3}%
+	\fruitpic{6.0}{28.3}{8.5}{fruit_apple_01}%
+	\fruitpic{51.9}{28.3}{8.5}{fruit_apple_02}%
+	\fruitpic{97.9}{28.3}{8.5}{fruit_apple_03}%
+	\fruitpic{143.9}{28.3}{8.5}{fruit_apple_04}%
+	\fruitpic{189.9}{28.3}{14.2}{fruit_apple_05}%
+	\fruitpic{6.0}{60.8}{8.5}{fruit_apple_06}%
+	\fruitpic{51.9}{60.8}{8.5}{fruit_apple_07}%
+	\fruitpic{97.9}{60.8}{14.2}{fruit_apple_08}%
+	\fruitpic{143.9}{60.8}{14.2}{fruit_apple_09}%
+	\fruitpic{189.9}{60.8}{14.2}{fruit_apple_10}%
+	\fruitpic{6.0}{93.2}{8.5}{fruit_other_01}%
+	\fruitpic{51.9}{93.2}{8.5}{fruit_other_02}%
+	\fruitpic{97.9}{93.2}{8.5}{fruit_other_03}%
+	\fruitpic{143.9}{93.2}{14.2}{fruit_other_04}%
+	\fruitpic{189.9}{93.2}{14.2}{fruit_other_05}%
+	\fruitpic{6.0}{128.4}{31.2}{fruit_other_06}%
+	\fruitpic{51.9}{128.4}{14.2}{fruit_other_07}%
+	\fruitpic{97.9}{128.4}{14.2}{fruit_other_08}%
+	\fruitpic{143.9}{128.4}{8.5}{fruit_other_09}%
+	\fruitpic{189.9}{128.4}{8.5}{fruit_other_10}%
+}
+\newcommand{\fruitClassFour}{%
+	\fruitpic{6.0}{28.3}{11.3}{fruit_apple_01}%
+	\fruitpic{51.9}{28.3}{11.3}{fruit_apple_02}%
+	\fruitpic{97.9}{28.3}{11.3}{fruit_apple_03}%
+	\fruitpic{143.9}{28.3}{11.3}{fruit_apple_04}%
+	\fruitpic{189.9}{28.3}{8.5}{fruit_apple_05}%
+	\fruitpic{6.0}{60.8}{11.3}{fruit_apple_06}%
+	\fruitpic{51.9}{60.8}{11.3}{fruit_apple_07}%
+	\fruitpic{97.9}{60.8}{22.7}{fruit_apple_08}%
+	\fruitpic{143.9}{60.8}{8.5}{fruit_apple_09}%
+	\fruitpic{189.9}{60.8}{22.7}{fruit_apple_10}%
+	\fruitpic{6.0}{93.2}{5.7}{fruit_other_01}%
+	\fruitpic{51.9}{93.2}{5.7}{fruit_other_02}%
+	\fruitpic{97.9}{93.2}{11.3}{fruit_other_03}%
+	\fruitpic{143.9}{93.2}{8.5}{fruit_other_04}%
+	\fruitpic{189.9}{93.2}{8.5}{fruit_other_05}%
+	\fruitpic{6.0}{125.6}{22.7}{fruit_other_06}%
+	\fruitpic{51.9}{125.6}{8.5}{fruit_other_07}%
+	\fruitpic{97.9}{125.6}{8.5}{fruit_other_08}%
+	\fruitpic{143.9}{125.6}{5.7}{fruit_other_09}%
+	\fruitpic{189.9}{125.6}{11.3}{fruit_other_10}%
+}
+% AdaBoost-Stump on the deck's `simple data set' (slides 7 and 21, rasters
+% there).  The ten inputs were measured off those rasters into [0,1]^2 and
+% AdaBoost-Stump was re-run on them in a throwaway script (thresholds at
+% midpoints).  Steps 1 and 2 each have tied best stumps; taking the ones the
+% deck draws, every later step is unique and reproduces the deck's frames:
+%   t=1: x1 < 0.188 positive   eps=0.3000  diamond=1.5275  alpha=0.4236  Ein(G)=3/10
+%   t=2: x1 < 0.841 positive   eps=0.2857  diamond=1.5811  alpha=0.4581  Ein(G)=4/10
+%   t=3: x2 < 0.144 positive   eps=0.2667  diamond=1.6583  alpha=0.5058  Ein(G)=1/10
+%   t=4: x2 > 0.412 positive   eps=0.2443  diamond=1.7587  alpha=0.5646  Ein(G)=3/10
+%   t=5: x2 < 0.631 positive   eps=0.2312  diamond=1.8235  alpha=0.6008  Ein(G)=0
+% Each frame t shades G_t = sign(sum_{s<=t} alpha_s g_s) (poshalf/neghalf),
+% draws every stump so far in grey (aggweak), the boundary of G_t in black
+% (adaG) and the new g_t dash-dotted (adacur), and sizes each example by its
+% normalised weight u^(t+1).  The marker diameters follow the deck's own
+% (linear in u): cross 0.023 + 0.38 u, circle 0.013 + 0.595 u, in box units.
+% \adaStumpPanel[scale]{label}{frame}, frame = \adaStumpInit, \adaStumpOne,
+% ..., \adaStumpFive, or \adaStumpFinal (G_5 with uniform marker sizes).
+\tikzset{
+	adainit/.style={fill=green!6},
+	adaG/.style={aggG, line cap=rect},
+	adacur/.style={draw=magenta, thick, dash dot},
+	adamark/.style={line width=0.8pt},
+}
+\newcommand{\adaX}[3]{%
+	\pgfmathsetmacro{\adah}{(0.023+0.38*#3)/2}%
+	\draw[adamark, red!85!black] (#1-\adah,#2-\adah) -- (#1+\adah,#2+\adah)
+		(#1-\adah,#2+\adah) -- (#1+\adah,#2-\adah);}
+\newcommand{\adaO}[3]{%
+	\pgfmathsetmacro{\adah}{(0.013+0.595*#3)/2}%
+	\draw[adamark, blue!80!black] (#1,#2) circle (\adah);}
+\newcommand{\adaStumpPanel}[3][3.6]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{#3}
+		\node[font=\scriptsize, anchor=west] at (0.2,0.9) {#2};
+	\end{tikzpicture}}
+\newcommand{\adaStumpInit}{%
+	\fill[adainit] (0,0) rectangle (1,1);
+	\adaX{0.485}{0.728}{0.100}
+	\adaX{0.604}{0.389}{0.100}
+	\adaX{0.307}{0.348}{0.100}
+	\adaX{0.244}{0.152}{0.100}
+	\adaX{0.915}{0.077}{0.100}
+	\adaO{0.767}{0.535}{0.100}
+	\adaO{0.085}{0.435}{0.100}
+	\adaO{0.132}{0.474}{0.100}
+	\adaO{0.579}{0.136}{0.100}
+	\adaO{0.506}{0.113}{0.100}}
+\newcommand{\adaStumpOne}{%
+	\fill[poshalf] (0,0) rectangle (0.188,1);
+	\fill[neghalf] (0.188,0) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1);
+	\draw[adaG] (0.188,0) -- (0.188,1);
+	\draw[adacur] (0.188,0) -- (0.188,1);
+	\adaX{0.485}{0.728}{0.071}
+	\adaX{0.604}{0.389}{0.071}
+	\adaX{0.307}{0.348}{0.071}
+	\adaX{0.244}{0.152}{0.071}
+	\adaX{0.915}{0.077}{0.071}
+	\adaO{0.767}{0.535}{0.167}
+	\adaO{0.085}{0.435}{0.071}
+	\adaO{0.132}{0.474}{0.071}
+	\adaO{0.579}{0.136}{0.167}
+	\adaO{0.506}{0.113}{0.167}}
+\newcommand{\adaStumpTwo}{%
+	\fill[poshalf] (0,0) rectangle (0.188,1) (0.188,0) rectangle (0.841,1);
+	\fill[neghalf] (0.841,0) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1) (0.841,0) -- (0.841,1);
+	\draw[adaG] (0.841,0) -- (0.841,1);
+	\draw[adacur] (0.841,0) -- (0.841,1);
+	\adaX{0.485}{0.728}{0.125}
+	\adaX{0.604}{0.389}{0.125}
+	\adaX{0.307}{0.348}{0.125}
+	\adaX{0.244}{0.152}{0.125}
+	\adaX{0.915}{0.077}{0.050}
+	\adaO{0.767}{0.535}{0.117}
+	\adaO{0.085}{0.435}{0.050}
+	\adaO{0.132}{0.474}{0.050}
+	\adaO{0.579}{0.136}{0.117}
+	\adaO{0.506}{0.113}{0.117}}
+\newcommand{\adaStumpThree}{%
+	\fill[poshalf] (0,0) rectangle (0.188,0.144) (0,0.144) rectangle (0.188,1) (0.188,0) rectangle (0.841,0.144);
+	\fill[neghalf] (0.188,0.144) rectangle (0.841,1) (0.841,0) rectangle (1,0.144) (0.841,0.144) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1) (0.841,0) -- (0.841,1) (0,0.144) -- (1,0.144);
+	\draw[adaG] (0.188,0.144) -- (0.188,1) (0.841,0) -- (0.841,0.144) (0.188,0.144) -- (0.841,0.144);
+	\draw[adacur] (0,0.144) -- (1,0.144);
+	\adaX{0.485}{0.728}{0.085}
+	\adaX{0.604}{0.389}{0.085}
+	\adaX{0.307}{0.348}{0.085}
+	\adaX{0.244}{0.152}{0.085}
+	\adaX{0.915}{0.077}{0.094}
+	\adaO{0.767}{0.535}{0.219}
+	\adaO{0.085}{0.435}{0.094}
+	\adaO{0.132}{0.474}{0.094}
+	\adaO{0.579}{0.136}{0.080}
+	\adaO{0.506}{0.113}{0.080}}
+\newcommand{\adaStumpFour}{%
+	\fill[poshalf] (0,0) rectangle (0.188,0.144) (0,0.412) rectangle (0.188,1) (0.188,0.412) rectangle (0.841,1);
+	\fill[neghalf] (0,0.144) rectangle (0.188,0.412) (0.188,0) rectangle (0.841,0.144) (0.188,0.144) rectangle (0.841,0.412) (0.841,0) rectangle (1,0.144) (0.841,0.144) rectangle (1,0.412) (0.841,0.412) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1) (0.841,0) -- (0.841,1) (0,0.144) -- (1,0.144) (0,0.412) -- (1,0.412);
+	\draw[adaG] (0.188,0) -- (0.188,0.144) (0.841,0.412) -- (0.841,1) (0,0.144) -- (0.188,0.144) (0,0.412) -- (0.841,0.412);
+	\draw[adacur] (0,0.412) -- (1,0.412);
+	\adaX{0.485}{0.728}{0.174}
+	\adaX{0.604}{0.389}{0.056}
+	\adaX{0.307}{0.348}{0.056}
+	\adaX{0.244}{0.152}{0.056}
+	\adaX{0.915}{0.077}{0.062}
+	\adaO{0.767}{0.535}{0.145}
+	\adaO{0.085}{0.435}{0.062}
+	\adaO{0.132}{0.474}{0.062}
+	\adaO{0.579}{0.136}{0.163}
+	\adaO{0.506}{0.113}{0.163}}
+\newcommand{\adaStumpFive}{%
+	\fill[poshalf] (0,0) rectangle (0.188,0.144) (0,0.144) rectangle (0.188,0.412) (0,0.412) rectangle (0.188,0.631) (0,0.631) rectangle (0.188,1) (0.188,0) rectangle (0.841,0.144) (0.188,0.412) rectangle (0.841,0.631);
+	\fill[neghalf] (0.188,0.144) rectangle (0.841,0.412) (0.188,0.631) rectangle (0.841,1) (0.841,0) rectangle (1,0.144) (0.841,0.144) rectangle (1,0.412) (0.841,0.412) rectangle (1,0.631) (0.841,0.631) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1) (0.841,0) -- (0.841,1) (0,0.144) -- (1,0.144) (0,0.412) -- (1,0.412) (0,0.631) -- (1,0.631);
+	\draw[adaG] (0.188,0.144) -- (0.188,0.412) (0.188,0.631) -- (0.188,1) (0.841,0) -- (0.841,0.144) (0.841,0.412) -- (0.841,0.631) (0.188,0.144) -- (0.841,0.144) (0.188,0.412) -- (0.841,0.412) (0.188,0.631) -- (0.841,0.631);
+	\draw[adacur] (0,0.631) -- (1,0.631);
+	\adaX{0.485}{0.728}{0.113}
+	\adaX{0.604}{0.389}{0.122}
+	\adaX{0.307}{0.348}{0.122}
+	\adaX{0.244}{0.152}{0.122}
+	\adaX{0.915}{0.077}{0.134}
+	\adaO{0.767}{0.535}{0.094}
+	\adaO{0.085}{0.435}{0.040}
+	\adaO{0.132}{0.474}{0.040}
+	\adaO{0.579}{0.136}{0.106}
+	\adaO{0.506}{0.113}{0.106}}
+\newcommand{\adaStumpFinal}{%
+	\fill[poshalf] (0,0) rectangle (0.188,0.144) (0,0.144) rectangle (0.188,0.412) (0,0.412) rectangle (0.188,0.631) (0,0.631) rectangle (0.188,1) (0.188,0) rectangle (0.841,0.144) (0.188,0.412) rectangle (0.841,0.631);
+	\fill[neghalf] (0.188,0.144) rectangle (0.841,0.412) (0.188,0.631) rectangle (0.841,1) (0.841,0) rectangle (1,0.144) (0.841,0.144) rectangle (1,0.412) (0.841,0.412) rectangle (1,0.631) (0.841,0.631) rectangle (1,1);
+	\draw[aggweak] (0.188,0) -- (0.188,1) (0.841,0) -- (0.841,1) (0,0.144) -- (1,0.144) (0,0.412) -- (1,0.412) (0,0.631) -- (1,0.631);
+	\draw[adaG] (0.188,0.144) -- (0.188,0.412) (0.188,0.631) -- (0.188,1) (0.841,0) -- (0.841,0.144) (0.841,0.412) -- (0.841,0.631) (0.188,0.144) -- (0.841,0.144) (0.188,0.412) -- (0.841,0.412) (0.188,0.631) -- (0.841,0.631);
+	\adaX{0.485}{0.728}{0.100}
+	\adaX{0.604}{0.389}{0.100}
+	\adaX{0.307}{0.348}{0.100}
+	\adaX{0.244}{0.152}{0.100}
+	\adaX{0.915}{0.077}{0.100}
+	\adaO{0.767}{0.535}{0.100}
+	\adaO{0.085}{0.435}{0.100}
+	\adaO{0.132}{0.474}{0.100}
+	\adaO{0.579}{0.136}{0.100}
+	\adaO{0.506}{0.113}{0.100}}
+
 % Algorithm Env
 \usepackage[linesnumbered,lined,vlined,ruled,commentsnumbered,resetcount,algochapter]{algorithm2e}
 \SetKwComment{Comment}{// }{}
