@@ -318,9 +318,24 @@ All probability spaces here are finite, so conditional expectations are elementa
         \{ W = w \} = \bigsqcup_{y : g(y) = w} \{ Y = y \} .
     \]
 
-    \emph{Step 1: expand.} On \(\{ Y = y \}\) the random variable \(\mathbb{E}[Z \mid Y]\) takes the value \(\mathbb{E}[Z \mid Y = y]\), and given \(W = w\) only the \(y\) with \(g(y) = w\) occur. So
-    \begin{align*}
+    \emph{Step 1: expand.} By definition, \(\mathbb{E}[Z \mid Y] = \varphi(Y)\) with \(\varphi(y) = \mathbb{E}[Z \mid Y = y]\). This is a random variable like any other, so its conditional expectation given \(W = w\) is a sum over its values \(q\):
+    \[
         \mathbb{E}\bigl[ \mathbb{E}[Z \mid Y] \bigm| W = w \bigr]
+        = \mathbb{E}\bigl[ \varphi(Y) \bigm| W = w \bigr]
+        = \sum_{q} q \, \mathbb{P}\bigl( \varphi(Y) = q \bigm| W = w \bigr) .
+    \]
+    Below, \(y\) ranges over the values of \(Y\) with \(\mathbb{P}(Y = y) > 0\).
+    \begin{itemize}
+        \item \(\{ \varphi(Y) = q \} = \bigsqcup_{y : \varphi(y) = q} \{ Y = y \}\), so \(\mathbb{P}(\varphi(Y) = q \mid W = w) = \sum_{y : \varphi(y) = q} \mathbb{P}(Y = y \mid W = w)\).
+        \item Each \(y\) lies in exactly one group \(\{ y : \varphi(y) = q \}\), namely the one with \(q = \varphi(y)\). So the double sum over \(q\) and then \(y\) is a single sum over \(y\), with \(q\) replaced by \(\varphi(y)\).
+        \item \(\mathbb{P}(Y = y \mid W = w) = 0\) unless \(g(y) = w\), so only those \(y\) remain.
+    \end{itemize}
+    Hence
+    \begin{align*}
+        \sum_{q} q \, \mathbb{P}\bigl( \varphi(Y) = q \bigm| W = w \bigr)
+        &= \sum_{q} q \sum_{y : \varphi(y) = q} \mathbb{P}(Y = y \mid W = w) \\
+        &= \sum_{y} \varphi(y) \, \mathbb{P}(Y = y \mid W = w) \\
+        &= \sum_{y : g(y) = w} \varphi(y) \, \mathbb{P}(Y = y \mid W = w) \\
         &= \sum_{y : g(y) = w} \mathbb{E}[Z \mid Y = y] \, \mathbb{P}(Y = y \mid W = w) \\
         &= \sum_{y : g(y) = w} \sum_{z} z \, \mathbb{P}(Z = z \mid Y = y) \, \mathbb{P}(Y = y \mid W = w) .
     \end{align*}

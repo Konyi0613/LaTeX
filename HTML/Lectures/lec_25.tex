@@ -1,0 +1,986 @@
+\chapter{Random Forest}
+\lecture{25}{25 Nov.}{}
+
+\begin{prev}
+    The decision tree (\autoref{alg:cart}) realizes conditional aggregation:
+    it splits the input space recursively and puts a constant at each leaf.
+    Fully grown, it reaches \(\Ein = 0\) but has large variance, because its
+    low-level branches are learned from very few examples.
+\end{prev}
+
+Bagging (\autoref{alg:bagging}) is a tool that reduces variance. This chapter
+puts the two together: bag many fully-grown trees. The result, the random
+forest, also brings two by-products. The examples a tree did not see give a
+free validation, and the same idea measures how important each feature is.
+
+\section{Random Forest Algorithm}\label{sec:rf-alg}
+
+\source{slides p.2--6}
+
+\subsection{Recall: Bagging and Decision Tree}
+
+Here are the two algorithms side by side.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \begin{algorithm}[H]
+            \caption{Bagging}\label{alg:bag-recall}
+            \hlp{\textsf{Bag}}\((\mathcal{D}, \mathcal{A})\):\\
+            \For{\(t = 1, 2, \dots, T\)}{
+                request size-\(N'\) data \(\hlb{\tilde{\mathcal{D}}_t}\) by
+                    \hlb{bootstrapping} with \(\mathcal{D}\)\;
+                obtain base \(\hlb{g_t}\) by
+                    \(\mathcal{A}(\hlb{\tilde{\mathcal{D}}_t})\)\;
+            }
+            \Return \(\hlp{G} = \operatorname{Uniform}(\{\hlb{g_t}\})\)\;
+        \end{algorithm}
+        \textbf{--- reduces variance} by voting/averaging.
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.5\textwidth}
+        \begin{algorithm}[H]
+            \caption{Decision Tree}\label{alg:dtree-recall}
+            \hlp{\textsf{DTree}}\((\mathcal{D})\):\\
+            \eIf{\green{termination}}{
+                \Return base \(\hlb{g_t}\)\;
+            }{
+                learn \(\hlr{b(\bm{x})}\) and split \(\mathcal{D}\) to
+                    \(\hlo{\mathcal{D}_c}\) by \(\hlr{b(\bm{x})}\)\;
+                build \(\hlb{G_c} \gets
+                    \hlp{\textsf{DTree}}(\hlo{\mathcal{D}_c})\)\;
+                \Return \(\hlp{G(\bm{x})} = \sum_{c=1}^{\hlo{C}}
+                    \llbracket \hlr{b(\bm{x})} = c \rrbracket \,
+                    \hlb{G_c(\bm{x})}\)\;
+            }
+        \end{algorithm}
+        \textbf{--- large variance}, especially if fully-grown.
+    \end{minipage}
+\end{center}
+
+\begin{recall}
+    The `variance' here is the one of the bias-variance decomposition
+    (\autoref{sec:uniform-blending}). Draw many data sets \(\mathcal{D}\) of
+    size \(N\) from \(P\), learn \(\mathcal{A}(\mathcal{D})\) on each, and
+    let the consensus \(\bar{g}\) be their average. Then
+    \[
+        \underbrace{\mathop{\mathcal{E}}_{\mathcal{D}}
+        \Eout\bigl(\mathcal{A}(\mathcal{D})\bigr)}_{\text{expected
+        performance}} = \underbrace{\mathop{\mathcal{E}}_{\mathcal{D}}
+        \mathop{\mathcal{E}}_{\bm{x}} \bigl( \mathcal{A}(\mathcal{D})(\bm{x})
+        - \bar{g}(\bm{x}) \bigr)^2}_{\text{variance}} +
+        \underbrace{\Eout(\bar{g})}_{\text{bias}} .
+    \]
+    The variance measures how much the learned hypothesis moves when the data
+    set changes. Averaging many \(g_t\) brings \(G\) close to \(\bar{g}\), so
+    it shrinks the variance and leaves the bias as it is.
+\end{recall}
+
+Each algorithm has the weakness the other one fixes.
+\begin{itemize}
+    \item Bagging helps most when its base algorithm is \emph{sensitive} to
+        data randomness (\autoref{sec:bagging}). If every
+        \(\tilde{\mathcal{D}}_t\) gave nearly the same \(g_t\), the vote
+        would change nothing.
+    \item A fully-grown tree is exactly such an algorithm. A small change in
+        the data changes its low-level branches, so it has large variance.
+\end{itemize}
+
+\begin{question}
+    Putting them together? (i.e.\ \hlo{\textbf{(}}\green{\textbf{aggregation}}
+    \hlo{\textbf{of}} \hlr{\textbf{aggregation}} \hlo{\textbf{:-) )}}
+\end{question}
+
+The phrase is literal. A decision tree is already an aggregation (a
+conditional one) of its leaves. Bagging aggregates those trees again, this
+time uniformly.
+
+\subsection{Random Forest (RF)}
+
+\begin{definition}[Random forest]
+    \green{\textbf{random}} \hlr{\textbf{forest}} (\green{\textbf{R}}\hlr{\textbf{F}})
+    \(=\) \green{\textbf{bagging}} \(+\) \hlr{\textbf{fully-grown C\&RT
+    decision tree}}.
+\end{definition}
+
+The \vocab{random forest} is \autoref{alg:bag-recall} with \textsf{DTree}
+(\autoref{alg:dtree-recall}, in its fully-grown C\&RT form) as the base
+algorithm \(\mathcal{A}\):
+
+\begin{algorithm}[H]
+    \caption{Random Forest}\label{alg:rf}
+    \hlp{\textsf{RandomForest}}\((\mathcal{D})\):\\
+    \For{\(t = 1, 2, \dots, T\)}{
+        request size-\(N'\) data \(\hlb{\tilde{\mathcal{D}}_t}\) by
+            \hlb{bootstrapping} with \(\mathcal{D}\)\;
+        obtain tree \(\hlb{g_t}\) by
+            \(\hlp{\textsf{DTree}}(\hlb{\tilde{\mathcal{D}}_t})\)\;
+    }
+    \Return \(\hlp{G} = \operatorname{Uniform}(\{\hlb{g_t}\})\)\;
+\end{algorithm}
+
+\begin{moral}
+    \begin{itemize}
+        \item highly \green{\textbf{parallel}}/\hlr{\textbf{efficient}} to
+            learn;
+        \item \hlr{\textbf{inherit pros}} of C\&RT;
+        \item \green{\textbf{eliminate cons}} of fully-grown tree.
+    \end{itemize}
+\end{moral}
+
+Each point has a short reason.
+\begin{itemize}
+    \item \textbf{Parallel.} The \(T\) trees do not depend on each other, so
+        they can be learned at the same time on different machines. Each one
+        is a C\&RT tree, which is efficient to learn
+        (\autoref{sec:dtree-action}).
+    \item \textbf{Pros kept.} Every \(g_t\) is a C\&RT tree, so the forest
+        handles multiclass labels, categorical features and missing
+        features just as one tree does.
+    \item \textbf{Cons removed.} The weakness of a fully-grown tree is its
+        variance, and voting over many trees reduces variance.
+\end{itemize}
+
+\subsection{Diversifying by Feature Projection}
+
+Bagging works better when the \(g_t\) are more diverse. So far the only source
+of diversity is the data.
+
+\begin{recall}
+    \green{\textbf{Data randomness}} for \green{\textbf{diversity}} in
+    \green{\textbf{bagging}}: randomly \green{\textbf{sample \(N'\)
+    examples}} from \(\mathcal{D}\).
+\end{recall}
+
+Another possibility for \hlb{\textbf{diversity}}: randomly
+\hlb{\textbf{sample \(d'\) features}} from \(\bm{x}\). In the data matrix, this samples
+columns (features) instead of rows (examples).
+\begin{itemize}
+    \item When sampling index \(i_1, i_2, \dots, i_{d'}\):
+        \(\hlb{\bm{\Phi}(\bm{x}) = (x_{i_1}, x_{i_2}, \dots, x_{i_{d'}})}\).
+    \item \(\mathcal{Z} \in \mathbb{R}^{d'}\): a \hlb{\textbf{random
+        subspace}} of \(\mathcal{X} \in \mathbb{R}^d\).
+    \item Often \(d' \ll d\), efficient for large \(d\)
+        --- can be generally applied on other models.
+    \item Original RF \hlb{\textbf{re-samples a new subspace}}
+        \hlr{\textbf{for each \(b(\bm{x})\) in C\&RT}}.
+\end{itemize}
+
+\(\bm{\Phi}\) is a feature transform in the sense of
+\autoref{def:feature-transform}, of a very simple kind: it keeps \(d'\) of
+the \(d\) coordinates and drops the rest. Learning on \(\bm{\Phi}(\bm{x})\)
+means learning while seeing only those \(d'\) features.
+
+Why is it efficient? Learning one branch of C\&RT searches every feature and
+every threshold. With a random subspace, the search covers only \(d'\)
+features, so each branch costs about \(d'/d\) of the original.
+
+`Re-sample a new subspace for each \(b(\bm{x})\)' means: every time C\&RT
+learns a branch, it draws \(d'\) features afresh from \emph{all} \(d\)
+features, independently of the draws at other nodes. The subspaces are not
+nested. A child node does not sample from its parent's \(d'\) features, so
+the number of candidate features stays \(d'\) at every depth.
+
+Why re-sample at \emph{each} branch rather than once per tree? With one
+subspace per tree, a tree would never see the other \(d - d'\) features at
+all. With a new subspace at every \(b(\bm{x})\), a tree can still use any
+feature somewhere, but which feature wins at which node now varies from tree
+to tree. That makes the trees more diverse.
+
+\begin{moral}
+    RF \(=\) \green{bagging} \(+\) \hlb{random-subspace} \hlr{C\&RT}.
+\end{moral}
+
+\subsection{Diversifying by Feature Expansion}
+
+The random subspace can be written as a matrix. Randomly
+\hlb{\textbf{sample \(d'\) features}} from \(\bm{x}\):
+\(\bm{\Phi}(\bm{x}) = \hlb{\mathrm{P} \cdot \bm{x}}\), with \hlb{row \(i\) of
+\(\mathrm{P}\)} sampled randomly \(\in\) \hlb{natural basis}.
+
+A row of \(\mathrm{P}\) that is the natural basis vector \(\bm{e}_k\) just
+picks out \(x_k\), since \(\bm{e}_k^\top \bm{x} = x_k\). Nothing forces the
+rows to be natural basis vectors, though.
+
+More \hlp{\textbf{powerful}} features for \hlp{\textbf{diversity}}: row
+\(i\) other than natural basis.
+\begin{itemize}
+    \item \hlp{\textbf{Projection}} (combination) with random row
+        \(\hlp{\bm{p}_i}\) of \(\mathrm{P}\): \(\phi_i(\bm{x}) =
+        \hlp{\bm{p}_i^\top \bm{x}}\).
+    \item Often consider \hlo{\textbf{low-dimensional}} \hlp{projection}:
+        only \(\hlo{d''}\) \hlo{\textbf{non-zero}} components in
+        \(\hlp{\bm{p}_i}\).
+    \item Includes \hlb{\textbf{random subspace}} as \hlb{\textbf{special
+        case}}: \(\hlo{d'' = 1}\) and \(\hlp{\bm{p}_i} \in\) \hlb{natural
+        basis}.
+    \item Original RF considers \(d'\) random \hlo{\textbf{low-dimensional}}
+        \hlb{\textbf{projections}} \hlr{\textbf{for each \(b(\bm{x})\)}} in
+        C\&RT; i.e.\ every time C\&RT learns a branch, it draws \(d'\) new
+        random vectors \(\bm{p}_1, \dots, \bm{p}_{d'}\), each with only
+        \(d''\) non-zero components, and turns every example into \(d'\) new
+        features \(\phi_i(\bm{x}) = \bm{p}_i^\top \bm{x}\). The branch is then
+        the best decision stump on these \(d'\) features: C\&RT searches every
+        \(i\) and every threshold \(\theta\) on \(\phi_i\), exactly as it
+        searched the original features before.
+\end{itemize}
+
+What does this change in the tree? A decision stump on \(\phi_i\) thresholds
+\(\bm{p}_i^\top \bm{x}\), a weighted sum of a few features. Its boundary
+\(\bm{p}_i^\top \bm{x} = \theta\) is a line in a random direction, not a line
+parallel to an axis. The trees can now cut the space obliquely, and each tree
+cuts it in different directions.
+
+\begin{moral}
+    RF \(=\) \green{bagging} \(+\)
+    random-\hlo{\textbf{comb}}\hlp{\textbf{ination}} \hlr{C\&RT}
+    --- \green{ran}\hlo{dom}\hlp{ness} everywhere!
+\end{moral}
+
+Randomness now enters at two levels. Each tree gets its own bootstrap sample,
+and each branch inside a tree gets its own random projections.
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    Within RF that contains random-combination C\&RT trees, which of the
+    following hypothesis is equivalent to each branching function
+    \(b(\bm{x})\) within the tree?
+    \begin{enumerate}[(1)]
+        \item a constant;
+        \item a decision stump;
+        \item a perceptron;
+        \item none of the other choices.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (3). In each \(b(\bm{x})\), the input vector \(\bm{x}\) is first
+    projected by a random vector \(\bm{v}\) and then thresholded to make a
+    binary decision, which is exactly what a perceptron does.
+\end{proof}
+
+In formula, \(b(\bm{x})\) tests \(\bm{v}^\top \bm{x} \le \theta\), which is
+\(\sign(\bm{w}^\top \bm{x})\) of \autoref{def:perceptron} with \(\bm{w} =
+(\theta, -\bm{v})\), up to renaming the outputs \(\pm 1\) as branches.
+The weights \(\bm{v}\) are random; only the threshold is learned.
+
+\section{Out-Of-Bag Estimate}\label{sec:oob}
+
+\source{slides p.7--11}
+
+The random forest is bagging, so everything about bootstrap samples applies to
+it. This section looks at the examples a bootstrap sample leaves out.
+
+\subsection{Bagging Revisited}
+
+Run Bagging (\autoref{alg:bag-recall}) and write down which examples each
+\(g_t\) used. Row \(n\) is example
+\((\bm{x}_n, y_n)\) and column \(t\) is \(g_t\). An entry
+\(\hlb{\tilde{\mathcal{D}}_t}\) means the example was drawn into
+\(\tilde{\mathcal{D}}_t\); an entry \(\hlr{\star}\) means it was not.
+
+\begin{center}
+        \solidrules
+        \begin{tabular}{c||c|c|c|c|c}
+            \toprule
+            & \(\hlb{g_1}\) & \(\hlb{g_2}\) & \(\hlb{g_3}\) & \(\cdots\) &
+                \(\hlb{g_T}\)\\
+            \midrule
+            \((\bm{x}_1, y_1)\) & \(\hlb{\tilde{\mathcal{D}}_1}\) &
+                \(\hlr{\star}\) & \(\hlb{\tilde{\mathcal{D}}_3}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \((\bm{x}_2, y_2)\) & \(\hlr{\star}\) & \(\hlr{\star}\) &
+                \(\hlb{\tilde{\mathcal{D}}_3}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \((\bm{x}_3, y_3)\) & \(\hlr{\star}\) &
+                \(\hlb{\tilde{\mathcal{D}}_2}\) & \(\hlr{\star}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \(\cdots\) & & & & &\\
+            \((\bm{x}_N, y_N)\) & \(\hlb{\tilde{\mathcal{D}}_1}\) &
+                \(\hlb{\tilde{\mathcal{D}}_2}\) & \(\hlr{\star}\) & &
+                \(\hlr{\star}\)\\
+            \bottomrule
+        \end{tabular}
+\end{center}
+
+\begin{definition}[Out-of-bag examples]
+    \(\hlr{\star}\) in \(t\)-th column: not used for obtaining
+    \(\hlb{g_t}\) --- called \hlr{\textbf{out-of-bag (OOB) examples}} of
+    \(\hlb{g_t}\).
+\end{definition}
+
+The \vocab{out-of-bag (OOB) examples} of \(g_t\) are the examples of
+\(\mathcal{D}\) that never appear in \(\tilde{\mathcal{D}}_t\). Every
+\(g_t\) has its own OOB set, and every example is OOB for some of the
+\(g_t\).
+
+\subsection{Number of OOB Examples}
+
+\hlr{OOB} (in \(\hlr{\star}\)) \(\Longleftrightarrow\) \hlb{not sampled}
+after \hlp{\(N'\) drawings}.
+
+How many examples are OOB for one \(g_t\)? Take \(\hlp{N' = N}\).
+\begin{itemize}
+    \item Probability for \((\bm{x}_n, y_n)\) to be \hlr{OOB} for \(g_t\):
+        \(\hlb{\bigl(1 - \frac{1}{N}\bigr)}^N\).
+    \item If \(N\) is large:
+        \[
+            \left( 1 - \frac{1}{N} \right)^N = \frac{1}{\left(
+            \frac{N}{N-1} \right)^N} = \frac{1}{\left( 1 + \frac{1}{N-1}
+            \right)^N} \approx \hlr{\frac{1}{e}} .
+        \]
+\end{itemize}
+
+\begin{moral}
+    \hlr{OOB} size per \(g_t \approx \hlr{\frac{1}{e}} N\).
+\end{moral}
+
+So about \(37\%\) of the data is OOB for each tree. This is the same number
+as in \autoref{sec:bagging}, read from the other side: there it meant a
+bootstrap sample contains only about \(63\%\) of the distinct examples.
+
+\subsection{OOB versus Validation}
+
+A set of examples that a hypothesis has not seen is what validation needs. So
+compare the OOB table with the table of validation
+(\autoref{sec:validation}).
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \solidrules
+        \begin{tabular}{c||c|c|c|c|c}
+            \multicolumn{6}{c}{\textbf{OOB}}\\[2pt]
+            \toprule
+            & \(\hlb{g_1}\) & \(\hlb{g_2}\) & \(\hlb{g_3}\) & \(\cdots\) &
+                \(\hlb{g_T}\)\\
+            \midrule
+            \((\bm{x}_1, y_1)\) & \(\hlb{\tilde{\mathcal{D}}_1}\) &
+                \(\hlr{\star}\) & \(\hlb{\tilde{\mathcal{D}}_3}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \((\bm{x}_2, y_2)\) & \(\hlr{\star}\) & \(\hlr{\star}\) &
+                \(\hlb{\tilde{\mathcal{D}}_3}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \((\bm{x}_3, y_3)\) & \(\hlr{\star}\) &
+                \(\hlb{\tilde{\mathcal{D}}_2}\) & \(\hlr{\star}\) & &
+                \(\hlb{\tilde{\mathcal{D}}_T}\)\\
+            \(\cdots\) & & & & &\\
+            \((\bm{x}_N, y_N)\) & \(\hlb{\tilde{\mathcal{D}}_1}\) &
+                \(\hlr{\star}\) & \(\hlr{\star}\) & & \(\hlr{\star}\)\\
+            \bottomrule
+        \end{tabular}
+        \qquad
+        \begin{tabular}{c|c|c|c}
+            \multicolumn{4}{c}{\textbf{Validation}}\\[2pt]
+            \toprule
+            \(\hlb{g_1^-}\) & \(\hlb{g_2^-}\) & \(\cdots\) &
+                \(\hlb{g_M^-}\)\\
+            \midrule
+            \(\hlb{\Dtrain}\) & \(\hlb{\Dtrain}\) & & \(\hlb{\Dtrain}\)\\
+            \(\hlr{\Dval}\) & \(\hlr{\Dval}\) & & \(\hlr{\Dval}\)\\
+            \(\hlr{\Dval}\) & \(\hlr{\Dval}\) & & \(\hlr{\Dval}\)\\
+            & & &\\
+            \(\hlb{\Dtrain}\) & \(\hlb{\Dtrain}\) & & \(\hlb{\Dtrain}\)\\
+            \bottomrule
+        \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+In validation, the same rows are held out for every \(g_m^-\). In OOB, each
+column holds out its own random rows. Either way, the held-out entries were
+not used to train that column's hypothesis.
+
+\begin{itemize}
+    \item \(\hlr{\star}\) like \(\hlr{\Dval}\): `enough' random examples
+        unused during training.
+    \item Use \(\hlr{\star}\) to validate \(\hlb{g_t}\)? Easy, but
+        \hlo{\textbf{rarely needed}}.
+    \item Use \(\hlr{\star}\) to validate \(\hlp{G}\)?
+        \[
+            \hlr{\Eoob}(\hlp{G}) = \frac{1}{N} \sum_{n=1}^N \operatorname{err}
+            \bigl( y_n, \hlb{G_n^-}(\hlr{\bm{x}_n}) \bigr) ,
+        \]
+        with \(\hlb{G_n^-}\) containing only trees that \(\hlr{\bm{x}_n}\)
+        is \hlr{OOB} of, such as \(\hlb{G_N^-}(\bm{x}) =
+        \operatorname{average}(g_2, g_3, g_T)\).
+\end{itemize}
+
+Why is validating \(g_t\) rarely needed? The forest returns \(G\), not any
+single \(g_t\), so it is \(G\) whose \(\Eout\) we want to estimate.
+
+Why \(G_n^-\) and not \(G\) itself? Most trees in \(G\) were trained on
+\((\bm{x}_n, y_n)\), so \(G(\bm{x}_n)\) is a training prediction, not a
+validation one. \(G_n^-\) keeps only the trees that never saw \((\bm{x}_n,
+y_n)\). It is a smaller forest, with about \(T/e\) trees, for which
+\((\bm{x}_n, y_n)\) is a clean validation example. In the last row of the
+table, \(\bm{x}_N\) is OOB for \(g_2\), \(g_3\) and \(g_T\), so \(G_N^-\) is
+the average of those three. \(\Eoob(G)\) averages the error of each
+\(G_n^-\) on its own example, over all \(N\) examples.
+
+\begin{moral}
+    \(\hlr{\Eoob}\): \hlr{self-validation} of bagging/RF.
+\end{moral}
+
+\begin{note}
+    The idea is the same as leave-one-out cross validation
+    (\autoref{sec:loocv}): each example is predicted by hypotheses trained
+    without it. The difference is the cost. \(\Eloocv\) trains \(N\) extra
+    hypotheses; \(\Eoob\) re-uses the trees that bagging trains anyway.
+\end{note}
+
+\subsection{Model Selection by OOB Error}
+
+The main use of \(\Eoob\) is model selection, for example choosing \(d''\) or
+\(d'\). Compare it with validation.
+
+\begin{center}
+    \begin{minipage}[t]{0.5\textwidth}
+        \textbf{Previously: by best \(\hlr{\Eval}\)}
+        \[
+            \begin{aligned}
+                g_{m^*} &= \mathcal{A}_{m^*}(\mathcal{D})\\
+                m^* &= \argmin_{1 \le m \le M} E_m\\
+                E_m &= \hlr{\Eval}(\mathcal{A}_m(\Dtrain))
+            \end{aligned}
+        \]
+        \centering
+        \valSelectFlow[0.85]
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.46\textwidth}
+        \textbf{RF: by best \(\hlr{\Eoob}\)}
+        \[
+            \begin{aligned}
+                G_{m^*} &= \mathrm{RF}_{m^*}(\mathcal{D})\\
+                m^* &= \argmin_{1 \le m \le M} E_m\\
+                E_m &= \hlr{\Eoob}(\mathrm{RF}_m(\mathcal{D}))
+            \end{aligned}
+        \]
+        \begin{itemize}
+            \item Use \(\hlr{\Eoob}\) for \hlr{self-validation}
+                --- of RF \hlo{\textbf{parameters}} such as \(d''\).
+            \item \hlb{No re-training} needed.
+        \end{itemize}
+    \end{minipage}
+\end{center}
+
+The two procedures differ in what data each step uses.
+\begin{itemize}
+    \item \textbf{Validation} must keep \(\Dval\) out of training. So it
+        trains each model on \(\Dtrain\) only, compares them on \(\Dval\),
+        and then trains the winner once more on all of \(\mathcal{D}\).
+    \item \textbf{OOB} trains each forest \(\mathrm{RF}_m\) on all of
+        \(\mathcal{D}\) from the start. Its \(\Eoob\) comes from the same
+        trees, so the chosen forest \(G_{m^*}\) is already the final
+        hypothesis. There is no data set to hold out and nothing to retrain.
+\end{itemize}
+
+\begin{moral}
+    \(\hlr{\Eoob}\) often \hlr{\textbf{accurate}} in practice.
+\end{moral}
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    For a data set with \(N = 1126\), what is the probability that
+    \((\bm{x}_{1126},\allowbreak y_{1126})\) is not sampled after bootstrapping \(N' =
+    N\) samples from the data set?
+    \begin{enumerate}[(1)]
+        \item \(0.113\);
+        \item \(0.368\);
+        \item \(0.632\);
+        \item \(0.887\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). The value of \(\bigl(1 - \frac{1}{N}\bigr)^N\) with \(N = 1126\)
+    is about \(0.367716\), which is close to \(\frac{1}{e} = 0.367879\).
+\end{proof}
+
+The choice \(0.632 = 1 - 0.368\) is the probability of the opposite event:
+the example \emph{is} sampled at least once.
+
+\section{Feature Selection}\label{sec:rf-feature-sel}
+
+\source{slides p.12--16}
+
+The OOB examples measure how good \(G\) is. With a small trick they also
+measure how much \(G\) relies on each feature. First, why one would want
+that.
+
+\subsection{Feature Selection}
+
+For \(\bm{x} = (x_1, x_2, \dots, x_d)\), we want to remove
+\begin{itemize}
+    \item \hlr{\textbf{redundant}} features: like keeping one of `age' and
+        `full birthday';
+    \item \hlb{\textbf{irrelevant}} features: like insurance type for cancer
+        prediction;
+\end{itemize}
+and only `learn' \hlo{\textbf{subset-transform}}
+\(\hlo{\bm{\Phi}(\bm{x}) = (x_{i_1}, x_{i_2}, \dots, x_{i_{d'}})}\) with
+\(d' < d\) for \(g(\bm{\Phi}(\bm{x}))\).
+
+A redundant feature carries no information beyond the others: the age follows
+from the birthday. An irrelevant feature carries no information about \(y\)
+at all. \(\bm{\Phi}\) has the same form as the random subspace of
+\autoref{sec:rf-alg}. The difference is that here the indices \(i_1, \dots,
+i_{d'}\) are chosen on purpose, and \emph{choosing} them is the learning
+problem.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \raggedright
+        \textbf{Advantages}
+        \begin{itemize}
+            \item \hlo{\textbf{efficiency}}: simpler hypothesis and shorter
+                prediction time;
+            \item \hlo{\textbf{generalization}}: `feature noise' removed;
+            \item \hlo{\textbf{interpretability}}.
+        \end{itemize}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+        \raggedright
+        \textbf{Disadvantages}
+        \begin{itemize}
+            \item \hlo{\textbf{computation}}: `combinatorial' optimization in
+                training;
+            \item \hlo{\textbf{overfit}}: `combinatorial' selection;
+            \item \hlo{\textbf{mis-interpretability}}.
+        \end{itemize}
+    \end{minipage}
+\end{center}
+
+The disadvantages all come from the number of choices. There are \(2^d\)
+subsets of \(d\) features, so trying them all is expensive. Picking the best
+of so many subsets on the same data is itself a form of overfitting: some
+subset will look good by chance. And a feature that was dropped is not
+necessarily useless. It may be redundant with a feature that was kept, so
+reading `dropped' as `irrelevant' is a mis-interpretation.
+
+\begin{moral}
+    Decision tree: a rare model with \hlo{\textbf{built-in feature
+    selection}}.
+\end{moral}
+
+Each branch of a tree uses one feature, chosen as the best one at that node.
+A feature that no branch chooses does not affect the tree at all, so the tree
+has selected the features it uses as part of learning.
+
+\subsection{Feature Selection by Importance}
+
+A cheaper route avoids the search over subsets. The idea: if it is possible to
+calculate
+\[
+    \hlp{\mathrm{importance}(i)} \quad \text{for } i = 1, 2, \dots, d ,
+\]
+then we can select \(i_1, i_2, \dots, i_{d'}\) of top-\(d'\)
+\hlp{importance}. Ranking \(d\) numbers is easy, so the combinatorial search
+disappears.
+
+\textbf{Importance by linear model.}
+\[
+    \text{score} = \bm{w}^\top \bm{x} = \sum_{i=1}^d w_i x_i
+\]
+\begin{itemize}
+    \item Intuitive estimate: \(\hlp{\mathrm{importance}(i) = \abs{w_i}}\)
+        with some \hlr{`good'} \(\hlr{\bm{w}}\).
+    \item Getting \hlr{`good'} \(\hlr{\bm{w}}\): learned from data.
+    \item Non-linear models? Often \hlo{\textbf{much harder}}.
+\end{itemize}
+
+In a linear score, feature \(i\) enters only through the term \(w_i x_i\). If
+\(w_i\) is close to \(0\), changing \(x_i\) hardly changes the score, so the
+feature hardly matters. A non-linear model has no single number per feature
+to read off like this.
+
+\begin{note}
+    Comparing \(\abs{w_i}\) across features is fair only when the features are
+    on similar scales. Measuring height in millimetres instead of metres
+    divides the matching \(w_i\) by \(1000\) without changing the
+    hypothesis. So the features are usually normalized first.
+\end{note}
+
+\begin{moral}
+    Next: \hlo{\textbf{`easy'}} feature selection in RF.
+\end{moral}
+
+\subsection{Feature Importance by Permutation Test}
+
+The idea is a random test: if feature \(i\) is needed, \hlb{`random' values
+of \(x_{n,i}\)} degrade performance. Destroy the information in feature
+\(i\), and see how much worse the model gets.
+\begin{itemize}
+    \item Which \hlb{random values}?
+        \begin{itemize}
+            \item uniform, Gaussian, \dots: \(P(x_i)\) changed;\\
+                here \(P(x_i)\) is the distribution of feature \(i\) on its
+                own, i.e.\ of the values \(x_{1,i}, \dots, x_{N,i}\). Fresh
+                random numbers follow a different distribution: an age
+                replaced by Gaussian noise can become \(-30\), a value that
+                never occurs in the data.
+            \item bootstrap, \hlr{\textbf{permutation}} (of \(\{x_{n,i}\}_{n
+                = 1}^N\)): \(P(x_i)\) approximately remained;\\
+                both reuse the column's own values. A permutation is a
+                \emph{random shuffle}, not a sort: draw a random permutation
+                \(\pi\) of \(\{1, \dots, N\}\) and set
+                \[
+                    x_{n,i} \gets x_{\pi(n),i} \qquad (n = 1, \dots, N),
+                \]
+                leaving the other features and the label \(y_n\) of example
+                \(n\) untouched. The column then holds exactly the same values,
+                only assigned to different examples, so \(P(x_i)\) does not
+                change at all. A bootstrap instead draws \(N\) values from the
+                column with replacement; some repeat and some go missing, so
+                \(P(x_i)\) is kept only approximately.
+        \end{itemize}
+    \item \hlr{\textbf{Permutation}} test:
+        \[
+            \hlp{\mathrm{importance}(i)} = \mathrm{performance}(\mathcal{D})
+            - \hlr{\mathrm{performance}(\mathcal{D}^{(p)})}
+        \]
+        with \(\hlr{\mathcal{D}^{(p)}}\) is \(\mathcal{D}\) with
+        \(\{x_{n,i}\}\) replaced by \hlr{permuted \(\{x_{n,i}\}_{n=1}^N\)}.
+\end{itemize}
+
+Why does it matter that \(P(x_i)\) stays the same? With strange inputs such
+as \(-30\), performance would drop partly because the inputs are strange,
+not only because the information in feature \(i\) is gone. A permutation
+removes only the information. What it destroys is the link between
+\(x_{n,i}\) and the rest of example \(n\), including its label \(y_n\).
+If performance falls a lot, the model was using that link.
+
+\begin{moral}
+    \hlr{\textbf{Permutation}} test: a general statistical tool for
+    arbitrary non-linear models like RF.
+\end{moral}
+
+\subsection{Feature Importance in Original Random Forest}
+
+\hlr{\textbf{Permutation}} test:
+\[
+    \hlp{\mathrm{importance}(i)} = \mathrm{performance}(\mathcal{D}) -
+    \hlr{\mathrm{performance}(\mathcal{D}^{(p)})}
+\]
+with \(\hlr{\mathcal{D}^{(p)}}\) is \(\mathcal{D}\) with \(\{x_{n,i}\}\)
+replaced by \hlr{permuted \(\{x_{n,i}\}_{n=1}^N\)}.
+
+\begin{itemize}
+    \item \(\hlr{\mathrm{performance}(\mathcal{D}^{(p)})}\): needs re-training
+        and \hlp{validation} in general. The model trained on \(\mathcal{D}\)
+        has never seen the permuted data, so a new model must be re-trained on
+        \(\mathcal{D}^{(p)}\). That new model must then be validated on
+        examples it was not trained on. With \(d\) features, this means \(d\)
+        extra trainings and \(d\) extra validations.
+    \item \hlp{\textbf{`Escaping' validation}}? \hlp{\textbf{OOB}} in RF. A
+        random forest validates itself with \(\Eoob\) (\autoref{sec:oob}), so
+        no separate validation set is needed. The performance on
+        \(\mathcal{D}\) is \(\Eoob(G)\), and the performance on
+        \(\mathcal{D}^{(p)}\) could be \(\Eoob\) of a forest trained on
+        \(\mathcal{D}^{(p)}\). But that forest still has to be grown, once for
+        each feature, so \(\Eoob\) alone escapes validation, not re-training.
+    \item Original RF solution: \(\hlp{\mathrm{importance}(i)} = \Eoob(G) -
+        \hlr{\Eoob^{(p)}}(G)\), where \(\hlr{\Eoob^{(p)}}\) comes from
+        replacing each request of \(x_{n,i}\) by a \hlr{\textbf{permuted}}
+        \hlp{\textbf{OOB}} value. This is a compromise that also escapes
+        re-training. The forest \(G\) is trained only once, on the original
+        \(\mathcal{D}\), and the permutation is moved from training time to
+        validation time. \(\Eoob(G)\) is computed as usual. Then \(\Eoob\) of
+        the same \(G\) is computed once more: whenever a tree \(g_t\)
+        evaluates one of its OOB examples \(\bm{x}_n\) and a branch asks for
+        feature \(i\), the tree receives the value \(x_{n',i}\) of another OOB
+        example of \(g_t\), chosen by a random permutation of those OOB
+        examples, instead of \(x_{n,i}\). The result is \(\Eoob^{(p)}(G)\).
+        No tree is re-trained, and the only validation used is the OOB
+        validation that RF provides anyway. The price is that
+        \(\Eoob^{(p)}(G)\) is not exactly the performance of a model trained
+        on \(\mathcal{D}^{(p)}\). It is the performance of the original forest
+        when it can no longer rely on the information in feature \(i\), which
+        is what the test wants to measure.
+\end{itemize}
+
+\begin{note}
+    The deck's formula compares errors, while the permutation test above
+    compares performances. A larger error means a smaller performance, so the
+    sign flips: an important feature gives \(\Eoob^{(p)}(G) > \Eoob(G)\).
+    Reported as a positive number, the importance is \(\Eoob^{(p)}(G) -
+    \Eoob(G)\).
+\end{note}
+
+\begin{moral}
+    RF \hlo{feature selection} via \hlr{\textbf{permutation}} \(+\)
+    \hlp{\textbf{OOB}}: often efficient and promising in practice.
+\end{moral}
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    For RF, if the \(1126\)-th feature within the data set is a constant
+    \(5566\), what would \(\mathrm{importance}(i)\) be?
+    \begin{enumerate}[(1)]
+        \item \(0\);
+        \item \(1\);
+        \item \(1126\);
+        \item \(5566\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). When a feature is a constant, permutation does not change its
+    value. Then, \(\Eoob(G)\) and \(\Eoob^{(p)}(G)\) are the same, and thus
+    \(\mathrm{importance}(i) = 0\).
+\end{proof}
+
+A constant feature carries no information, so importance \(0\) is the right
+answer. C\&RT would never branch on it anyway: every threshold sends all
+examples to the same side.
+
+\section{Random Forest in Action}\label{sec:rf-action}
+
+\source{slides p.17--21}
+
+\subsection{A Simple Data Set}
+
+Here is RF on the ten examples of \autoref{sec:adaboost-action} and
+\autoref{sec:dtree-action}. Circles are \(+1\) and crosses \(-1\); a shaded
+region is where the hypothesis says \(+1\) (blue) or \(-1\) (red), and the
+black line is its decision boundary.
+
+\begin{center}
+    \begin{minipage}{0.6\textwidth}
+        First, a single random-combination C\&RT tree on all ten examples.
+        It reaches \(\Ein = 0\), like the C\&RT tree of
+        \autoref{sec:dtree-action}, but its cuts are oblique: each branch
+        thresholds a random projection \(\bm{p}^\top \bm{x}\). Compare the
+        axis-parallel staircase there.
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.36\textwidth}
+        \centering
+        \rfPanel[3.2]{rfCartFull}{}\\[2pt]
+        \(g_{\mathrm{C\&RT}}\) with random combination
+    \end{minipage}
+\end{center}
+
+Next, the forest. Each tree \(g_t\) is grown on a bootstrap sample of size
+\(N' = N/2 = 5\). In the \(g_t\) panels an example is drawn larger the more
+times the bootstrap picked it; a small dot is an OOB example, one that \(g_t\)
+did not see. The \(G\) panels show the vote of the first \(t\) trees.
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \begin{tabular}{@{}r@{\;\;}c@{\,}c@{\,}c@{\,}c@{\,}c@{\,}c@{}}
+            \(g_t\) \((N' = N/2)\) &
+            \rfPanel{rfTree1}{\(t = 1\)} & \rfPanel{rfTree100}{\(t = 100\)} &
+            \rfPanel{rfTree200}{\(t = 200\)} &
+            \rfPanel{rfTree300}{\(t = 300\)} &
+            \rfPanel{rfTree400}{\(t = 400\)} &
+            \rfPanel{rfTree500}{\(t = 500\)}\\[4pt]
+            \(G\) with first \(t\) trees &
+            \rfPanel{rfVote1}{\(t = 1\)} & \rfPanel{rfVote100}{\(t = 100\)} &
+            \rfPanel{rfVote200}{\(t = 200\)} &
+            \rfPanel{rfVote300}{\(t = 300\)} &
+            \rfPanel{rfVote400}{\(t = 400\)} &
+            \rfPanel{rfVote500}{\(t = 500\)}
+        \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \begin{tabular}{@{}r@{\;\;}c@{\,}c@{\,}c@{\,}c@{\,}c@{\,}c@{}}
+            \(g_t\) \((N' = N/2)\) &
+            \rfPanel{rfTree600}{\(t = 600\)} &
+            \rfPanel{rfTree700}{\(t = 700\)} &
+            \rfPanel{rfTree800}{\(t = 800\)} &
+            \rfPanel{rfTree900}{\(t = 900\)} &
+            \rfPanel{rfTree1000}{\(t = 1000\)} &
+            \phantom{\rfPanel{rfCartFull}{\(t = 1\)}}\\[4pt]
+            \(G\) with first \(t\) trees &
+            \rfPanel{rfVote600}{\(t = 600\)} &
+            \rfPanel{rfVote700}{\(t = 700\)} &
+            \rfPanel{rfVote800}{\(t = 800\)} &
+            \rfPanel{rfVote900}{\(t = 900\)} &
+            \rfPanel{rfVote1000}{\(t = 1000\)} &
+            \phantom{\rfPanel{rfCartFull}{\(t = 1\)}}
+        \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+\begin{itemize}
+    \item Each \(g_t\) sees only five draws, so it is a crude tree with one
+        or two random cuts. A sample that holds a single class gives a
+        constant tree. Each \(g_t\) alone is a poor classifier.
+    \item \(G\) with \(t = 1\) is just \(g_1\). After \(100\) trees the vote
+        already classifies all ten examples correctly, and the boundary
+        keeps settling down as \(t\) grows.
+    \item By \(t = 1000\) the boundary is a smooth curve that passes
+        roughly midway between the circles and the crosses.
+\end{itemize}
+
+\begin{moral}
+    \hlo{\textbf{`Smooth' and large-margin-like boundary with many
+    trees}}.
+\end{moral}
+
+Why does voting give a large-margin-like boundary? Each tree cuts somewhere
+in the gap between a circle and a nearby cross, at a random place and in a
+random direction. A point near the circle falls on the circle's side of most
+of these cuts, and a point near the cross on the cross's side. The vote
+switches where the two sides balance, which is around the middle of the gap.
+Averaging many jagged random boundaries gives a smooth one.
+
+\begin{note}
+    These frames are my own simulation, not the deck's: bagging with \(N' =
+    5\) and fully-grown random-combination C\&RT (Gini; at each branch one
+    random direction \(\bm{p}\) and the best threshold on \(\bm{p}^\top
+    \bm{x}\)), run for \(1000\) trees on the ten examples measured off the
+    deck. The randomness differs, so the individual \(g_t\) differ from the
+    deck's. The forest \(G\) settles to the same shape as in the deck.
+\end{note}
+
+\subsection{A Complicated Data Set}
+
+The same experiment on a larger data set that no line can separate (the
+deck's own plots). Here each row shows the first \(21\) trees in steps of
+\(5\).
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \begin{tabular}{@{}r@{\;\;}c@{\,}c@{\,}c@{\,}c@{\,}c@{}}
+            \(g_t\) \((N' = N/2)\) &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_tree_t01.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_tree_t06.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_tree_t11.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_tree_t16.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_tree_t21.jpg}}\\
+            \(G\) with first \(t\) trees &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_vote_t01.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_vote_t06.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_vote_t11.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_vote_t16.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_complex_vote_t21.jpg}}
+        \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+In the \(g_t\) row, ringed markers were drawn into the bootstrap sample and
+small dots are OOB. Each \(g_t\) is a jagged boundary with stray pockets. The
+vote \(G\) loses the pockets within a few trees and follows the curved border
+between the classes after about twenty.
+
+\begin{moral}
+    \hlo{\textbf{`Easy yet robust'}} nonlinear model.
+\end{moral}
+
+Easy, because nothing was tuned: the trees are fully grown with no pruning.
+Robust, because no single tree's mistakes survive the vote.
+
+\subsection{A Complicated and Noisy Data Set}
+
+Now some labels are flipped: there are crosses deep in the circles' region and
+circles deep in the crosses' region.
+
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \begin{tabular}{@{}r@{\;\;}c@{\,}c@{\,}c@{\,}c@{\,}c@{}}
+            \(g_t\) \((N' = N/2)\) &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_tree_t01.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_tree_t06.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_tree_t11.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_tree_t16.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_tree_t21.jpg}}\\
+            \(G\) with first \(t\) trees &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_vote_t01.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_vote_t06.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_vote_t11.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_vote_t16.jpg}} &
+            \raisebox{-0.5\height}{\includegraphics[width=2.6cm]{Figures/rf_noisy_vote_t21.jpg}}
+        \end{tabular}
+    \end{adjustbox}
+\end{center}
+
+A fully-grown tree fits every noisy example it sees: it builds a small pocket
+around each one, visible in every \(g_t\). But a noisy example is drawn into
+only some of the bootstrap samples. The trees that did not see it predict the
+label of its neighbourhood, and they outvote the ones that did. As \(t\)
+grows, most pockets vanish from \(G\).
+
+\begin{moral}
+    \hlo{\textbf{Noise corrected}} by voting.
+\end{moral}
+
+\subsection{How Many Trees Needed?}
+
+Almost every theory: the more, \hlb{\textbf{the `better'}}, assuming
+\hlb{\textbf{good}} \(\bar{g} = \lim_{T \to \infty} G\).
+
+The vote of \(T\) random trees approximates the consensus \(\bar{g}\) of
+\autoref{sec:uniform-blending}, and the approximation improves as \(T\)
+grows. More trees cannot hurt, as long as the limit itself is a good
+hypothesis.
+
+\textbf{Our NTU experience.}
+\begin{itemize}
+    \item KDDCup 2013 Track 1 (\hlo{\textbf{yes, NTU is world champion again!
+        :-)}}): predicting author-paper relation.
+    \item \(\Eval\) of \hlb{\textbf{thousands}} of trees: \([0.015, 0.019]\)
+        depending \hlr{\textbf{on seed}}; \(\Eout\) of top 20 teams:
+        \([0.014, 0.019]\).
+    \item Decision: take \hlb{12000} \hlb{\textbf{trees}} with \hlr{\textbf{seed
+        1}}.
+\end{itemize}
+
+The numbers show why the count matters. With thousands of trees, changing
+only the random seed moved \(\Eval\) across \([0.015, 0.019]\). That is as
+wide as the whole gap between the 1st and the 20th team. A forest whose
+quality depends this much on the seed has not yet converged to \(\bar{g}\),
+so the team used far more trees.
+
+\begin{moral}
+    Cons of RF: may need lots of trees \hlo{\textbf{if the whole random
+    process too unstable}} --- should double-check \hlp{\textbf{stability of
+    \(G\)}} to ensure \hlb{\textbf{enough trees}}.
+\end{moral}
+
+One way to check: grow the forest with two different seeds. If the two \(G\)
+still disagree noticeably, for instance in \(\Eoob\), \(T\) is too small.
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    Which of the following is not the best use of Random Forest?
+    \begin{enumerate}[(1)]
+        \item train each tree with bootstrapped data;
+        \item use \(\Eoob\) to validate the performance;
+        \item conduct feature selection with permutation test;
+        \item fix the number of trees, \(T\), to the lucky number \(1126\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). A good value of \(T\) can depend on the nature of the data and the
+    stability of the whole random process.
+\end{proof}
+
+Choices (1)--(3) are the three sections of this chapter: bagging, the OOB
+estimate, and permutation importance.
+
+\Needspace{16\baselineskip}
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Random Forest Algorithm] \hlo{\textbf{bag of trees on randomly
+        projected subspaces}}.
+    \item[Out-Of-Bag Estimate] \hlo{\textbf{self-validation with OOB
+        examples}}.
+    \item[Feature Selection] \hlo{\textbf{permutation test for feature
+        importance}}.
+    \item[Random Forest in Action] \hlo{\textbf{`smooth' boundary with many
+        trees}}.
+\end{description}
+
+The random forest combines decision trees with bagging, the uniform
+aggregation of the learning column. AdaBoost (\autoref{alg:adaboost}) is the
+non-uniform one, so the next question is what happens when trees are combined
+by boosting instead, and how that extends from classification to regression.
+\hlo{\textbf{Next: boosted decision trees beyond classification.}}

@@ -1,0 +1,201 @@
+\lecture{17}{1 Dec.}{}
+
+\begin{recall}
+    If \(f \colon \mathcal{G}_{n} \to \mathbb{R}\) is \(\delta\)-vertex-Lipschitz and \(G \sim G(n, p)\), then by \autoref{fact:lipschitz-martingale} and \autoref{cor:azuma-general},
+    \[
+        \mathbb{P}\bigl( \abs{f(G) - \mathbb{E}[f(G)]} > \lambda \sqrt{n} \bigr) < 2 e^{-\frac{\lambda^{2}}{2\delta^{2}}} .
+    \]
+    For a \(\delta\)-edge-Lipschitz \(f\), replace \(\sqrt{n}\) by \(\sqrt{\binom{n}{2}}\). For \(f = \chi\) this gave \autoref{thm:shamir-spencer}.
+\end{recall}
+
+\subsection{The Value for \texorpdfstring{\(p = \frac{1}{2}\)}{p = 1/2}: Upper Bound}\label{sec:chi-upper}
+
+Let \(G \sim G(n, \frac{1}{2})\). We know \(\alpha(G) \sim 2 \log_{2} n\), so \autoref{prop:alpha-upper} gives the lower bound
+\[
+    \chi(G) \ge \frac{n}{\alpha(G)} \ge (1 - o(1)) \frac{n}{2 \log_{2} n} .
+\]
+
+\paragraph{Idea for the upper bound.}
+Color greedily. Let \(I_{1}\) be a largest independent set of \(G\), and \(I_{i}\) a largest independent set of \(G - \bigcup_{j < i} I_{j}\). Each \(I_{i}\) gets its own color. If every \(\abs{I_{i}} \sim 2 \log_{2} n\), we use about \(\frac{n}{2 \log_{2} n}\) colors.
+
+We do not need to run this until the end. Once fewer than \(\frac{n}{(\log_{2} n)^{2}}\) vertices remain, give each of them its own color. This costs only \(\frac{n}{(\log_{2} n)^{2}} = o\bigl( \frac{n}{\log_{2} n} \bigr)\) extra colors.
+
+So we want: with high probability, every \(S \subseteq V\) with \(\abs{S} \ge \frac{n}{(\log_{2} n)^{2}}\) contains an independent set of size about \(2 \log_{2} n\).
+
+For one fixed \(S\), the pairs inside \(S\) are edges independently with probability \(\frac{1}{2}\), so \(G[S] \sim G(\abs{S}, \frac{1}{2})\). So we expect \(\alpha(G[S]) \sim 2 \log_{2} \abs{S}\). And \(\log_{2} \abs{S} \ge \log_{2} n - 2 \log_{2} \log_{2} n \sim \log_{2} n\), so \(\alpha(G[S]) \sim 2 \log_{2} n\). But we need this for every \(S\) at once, and a union bound over \(2^{n}\) sets \(S\) needs
+\[
+    \mathbb{P}\bigl( \alpha(G) < (2 - o(1)) \log_{2} n \bigr) = e^{-\omega(n)} .
+\]
+
+\paragraph{Parameters.}
+As in \autoref{sec:chi-lower}, let \(f(k) = \binom{n}{k} 2^{-\binom{k}{2}}\) be the expected number of independent \(k\)-sets, and \(k_{0} = \min \{ k : f(k) < 1 \} \sim 2 \log_{2} n\) (\autoref{def:k0}, \autoref{lem:k0-size}). Set
+\[
+    k \coloneqq k_{0} - 4 .
+\]
+Going down \(4\) from \(k_{0}\) makes \(f(k)\) large:
+\begin{itemize}
+    \item \(f(k_{0} - 1) \ge 1\), since \(k_{0}\) is the \emph{least} \(k\) with \(f(k) < 1\).
+    \item By \eqref{eq:fk-ratio}, \(\frac{f(j-1)}{f(j)} = n^{1 + o(1)}\) for \(j \sim 2 \log_{2} n\). So each time we decrease \(k\) by one, \(f\) gets multiplied by about \(n\).
+    \item From \(k_{0} - 1\) to \(k = k_{0} - 4\) we decrease \(3\) times, so
+    \[
+        f(k) = f(k_{0} - 1) \cdot \frac{f(k_{0} - 2)}{f(k_{0} - 1)} \cdot \frac{f(k_{0} - 3)}{f(k_{0} - 2)} \cdot \frac{f(k_{0} - 4)}{f(k_{0} - 3)} \ge 1 \cdot \bigl( n^{1 + o(1)} \bigr)^{3} = n^{3 + o(1)} .
+    \]
+\end{itemize}
+
+\paragraph{Why not count independent sets directly?}
+The number of independent \(k\)-sets is not Lipschitz with a small constant: adding one edge \(uv\) can destroy every independent \(k\)-set containing both \(u\) and \(v\). So we count a smaller quantity.
+
+\begin{definition}\label{def:edge-disjoint-indep}
+    Two \(k\)-sets \(A, B\) are \vocab{edge-disjoint} if \(\abs{A \cap B} \le 1\), i.e.\ no pair of vertices lies inside both. Let \(Y\) be the maximum number of pairwise edge-disjoint independent \(k\)-sets in \(G\).
+\end{definition}
+
+\begin{claim}\label{claim:Y-basic}
+    \begin{enumerate}[(1)]
+        \item \(\alpha(G) < k\) iff \(Y = 0\).
+        \item \(Y\) is \(1\)-edge-Lipschitz.
+    \end{enumerate}
+\end{claim}
+
+\begin{proof}[Proof of claim]
+    (1) Both sides say that \(G\) has no independent \(k\)-set.
+
+    (2) Change one pair \(uv\). In a maximum family, at most one set contains both \(u\) and \(v\), since the sets pairwise share no pair. Removing that set leaves a valid family for the new graph. So \(Y\) drops by at most \(1\), and by symmetry it rises by at most \(1\).
+\end{proof}
+
+So it suffices to show \(\mathbb{E}[Y]\) is much larger than \(\sqrt{\binom{n}{2}} \approx n\). We use the alteration method: take a random subfamily of the independent \(k\)-sets, then remove one set from each overlapping pair.
+
+\paragraph{Counting overlapping pairs.}
+Let \(\mathcal{I}\) be the family of independent \(k\)-sets, so \(\mathbb{E}[\abs{\mathcal{I}}] = f(k) \ge n^{3 + o(1)}\). Let \(W\) be the number of pairs \((A, B)\) of independent \(k\)-sets with \(2 \le \abs{A \cap B} \le k - 1\).
+
+To count pairs with \(\abs{A \cap B} = \ell\): choose \(A\), then \(A \cap B\) inside \(A\), then \(B \setminus A\) outside \(A\). Both sets are independent iff all \(2 \binom{k}{2} - \binom{\ell}{2}\) pairs inside \(A\) or \(B\) are non-edges. So
+\begin{align*}
+    \mathbb{E}[W]
+    &= \sum_{\ell=2}^{k-1} \binom{n}{k} \binom{k}{\ell} \binom{n-k}{k-\ell} \Bigl( \frac{1}{2} \Bigr)^{2\binom{k}{2} - \binom{\ell}{2}}
+    = f(k)^{2} \sum_{\ell=2}^{k-1} g_{\ell} ,
+    \qquad
+    g_{\ell} \coloneqq \frac{\binom{k}{\ell} \binom{n-k}{k-\ell}}{\binom{n}{k}} 2^{\binom{\ell}{2}} .
+\end{align*}
+The ratio of consecutive terms is
+\[
+    \frac{g_{\ell+1}}{g_{\ell}}
+    = \frac{k - \ell}{\ell + 1} \cdot \frac{k - \ell}{n - 2k + \ell + 1} \, 2^{\ell}
+    \approx \frac{k^{2}}{n} 2^{\ell} .
+\]
+It is less than \(1\) for small \(\ell\) and greater than \(1\) for large \(\ell\). So \(g_{\ell}\) first decreases, then increases, and the sum is dominated by its two ends: \(\mathbb{E}[W] \approx f(k)^{2} (g_{2} + g_{k-1})\). Now
+\begin{align*}
+    g_{2} &= \frac{\binom{k}{2} \binom{n-k}{k-2}}{\binom{n}{k}} \cdot 2 \approx \frac{k^{4}}{n^{2}} , \\
+    g_{k-1} &= \frac{k (n-k)}{\binom{n}{k}} 2^{\binom{k-1}{2}} = \frac{k (n-k) \, 2^{-(k-1)}}{f(k)} \approx \frac{k}{n f(k)} = \frac{k}{n^{4 + o(1)}} ,
+\end{align*}
+using \(2^{k} \approx n^{2}\). So \(g_{2} \gg g_{k-1}\), and
+\[
+    \mathbb{E}[W] \approx f(k)^{2} \frac{k^{4}}{n^{2}} .
+\]
+
+\paragraph{The alteration.}
+Keep each set of \(\mathcal{I}\) independently with probability \(q\); call the result \(\mathcal{F}\). Let \(W'\) be the number of pairs counted by \(W\) with both sets in \(\mathcal{F}\). For each such pair, remove one of its sets from \(\mathcal{F}\). What remains is a family of pairwise edge-disjoint independent \(k\)-sets, so \(Y \ge \abs{\mathcal{F}} - W'\). Taking expectations,
+\[
+    \mathbb{E}[Y] \ge q \, \mathbb{E}[\abs{\mathcal{I}}] - q^{2} \, \mathbb{E}[W] \approx q f(k) - q^{2} f(k)^{2} \frac{k^{4}}{n^{2}} .
+\]
+Choose \(q = \frac{n^{2}}{2 f(k) k^{4}}\); this is at most \(1\) since \(f(k) \ge n^{3 + o(1)}\). Then
+\[
+    \mathbb{E}[Y] \gtrsim \frac{n^{2}}{2 k^{4}} - \frac{n^{2}}{4 k^{4}} = \frac{n^{2}}{4 k^{4}} .
+\]
+
+\begin{lemma}\label{lem:alpha-lower-tail}
+    Let \(G \sim G(n, \frac{1}{2})\) and \(k = k_{0} - 4\). Then for some constant \(c > 0\),
+    \[
+        \mathbb{P}\bigl( \alpha(G) < k \bigr) \le 2 e^{-\frac{c n^{2}}{k^{8}}} = e^{-n^{2 - o(1)}} .
+    \]
+\end{lemma}
+
+\begin{proof}
+    By the above, \(\mu \coloneqq \mathbb{E}[Y] \ge \frac{c' n^{2}}{k^{4}}\). If \(Y = 0\), then \(\abs{Y - \mu} = \mu\). By \autoref{claim:Y-basic} and Azuma with \(\lambda = \mu / \sqrt{\binom{n}{2}}\),
+    \[
+        \mathbb{P}\bigl( \alpha(G) < k \bigr) = \mathbb{P}(Y = 0) \le \mathbb{P}\bigl( \abs{Y - \mu} \ge \mu \bigr) \le 2 e^{-\frac{\mu^{2}}{2 \binom{n}{2}}} \le 2 e^{-\frac{c n^{2}}{k^{8}}} . \qedhere
+    \]
+\end{proof}
+
+\begin{theorem}[Bollob\'as, 1988]\label{thm:bollobas-chi}
+    For \(G \sim G(n, \frac{1}{2})\), with high probability \(\chi(G) = (1 + o(1)) \dfrac{n}{2 \log_{2} n}\).
+\end{theorem}
+
+\begin{proof}
+    The lower bound was shown above. For the upper bound, let \(m = \frac{n}{(\log_{2} n)^{2}}\) and \(k = k_{0}(m) - 4 = (2 - o(1)) \log_{2} n\).
+
+    Each \(G[S]\) with \(\abs{S} = m\) is distributed as \(G(m, \frac{1}{2})\). By \autoref{lem:alpha-lower-tail} for \(m\), and a union bound over at most \(2^{n}\) sets \(S\),
+    \[
+        \mathbb{P}\bigl( \exists S, \ \abs{S} = m, \ \alpha(G[S]) < k \bigr) \le 2^{n} e^{-m^{2 - o(1)}} = 2^{n} e^{-n^{2 - o(1)}} \to 0 .
+    \]
+    So with high probability, every set of at least \(m\) vertices contains an independent \(k\)-set. Then color greedily: while at least \(m\) vertices remain, remove an independent \(k\)-set and give it a new color. Give each of the last fewer than \(m\) vertices its own color. This uses at most
+    \[
+        \frac{n}{k} + m = (1 + o(1)) \frac{n}{2 \log_{2} n} + o\Bigl( \frac{n}{\log n} \Bigr)
+    \]
+    colors.
+\end{proof}
+
+\subsection{Sparse Random Graphs: Concentration on Four Values}\label{sec:chi-sparse}
+
+\begin{theorem}[Shamir--Spencer, 1987]\label{thm:four-values}
+    Let \(\alpha > \frac{5}{6}\), \(p = n^{-\alpha}\), and \(G \sim G(n, p)\). For every \(\varepsilon > 0\) and \(n\) large, there is \(u = u(n, p, \varepsilon)\) such that
+    \[
+        \mathbb{P}\bigl( \chi(G) \in \{ u, u+1, u+2, u+3 \} \bigr) \ge 1 - 3\varepsilon .
+    \]
+\end{theorem}
+
+\begin{lemma}\label{lem:small-sets-3-colorable}
+    Let \(\alpha > \frac{5}{6}\), \(p = n^{-\alpha}\), and \(C > 0\). With high probability, every set \(S\) of at most \(C \sqrt{n}\) vertices has \(\chi(G[S]) \le 3\).
+\end{lemma}
+
+\begin{proof}[Proof of \autoref{thm:four-values}, via \autoref{lem:small-sets-3-colorable}]
+    Fix \(\varepsilon > 0\) and let \(u \coloneqq \min \{ x : \mathbb{P}(\chi(G) \le x) \ge \varepsilon \}\). Then
+    \[
+        \mathbb{P}\bigl( \chi(G) \le u \bigr) \ge \varepsilon
+        \qquad\text{and}\qquad
+        \mathbb{P}\bigl( \chi(G) \le u - 1 \bigr) < \varepsilon .
+    \]
+    So \(\chi(G) \ge u\) with probability more than \(1 - \varepsilon\). It remains to show \(\chi(G) \le u + 3\) with probability more than \(1 - 2\varepsilon\).
+
+    \emph{Step 1: a Lipschitz parameter.} Let \(Y \coloneqq \min \{ \abs{S} : \chi(G - S) \le u \}\), the fewest vertices we must delete to make \(G\) \(u\)-colorable. Then \(Y = 0\) iff \(\chi(G) \le u\), so \(\mathbb{P}(Y = 0) \ge \varepsilon\).
+
+    \(Y\) is \(1\)-vertex-Lipschitz: if \(G'\) differs from \(G\) only in edges at \(v\), and \(S\) achieves \(Y(G)\), then \(G' - (S \cup \{v\}) = G - (S \cup \{v\})\) is \(u\)-colorable. So \(Y(G') \le Y(G) + 1\), and symmetrically.
+
+    \emph{Step 2: \(Y\) is small.} By Azuma (vertex exposure),
+    \[
+        \mathbb{P}\bigl( \abs{Y - \mathbb{E}[Y]} > \lambda \sqrt{n} \bigr) < 2 e^{-\lambda^{2}/2} < \varepsilon , \tag{\(\ast\)}
+    \]
+    where we fix \(\lambda\) large enough for the last inequality.
+    \begin{itemize}
+        \item \(\mathbb{E}[Y] \le \lambda \sqrt{n}\): otherwise \(Y = 0\) would be a deviation of more than \(\lambda \sqrt{n}\), so \(\mathbb{P}(Y = 0) < \varepsilon\) by \((\ast)\), a contradiction.
+        \item Hence \(Y > 2 \lambda \sqrt{n}\) implies \(Y - \mathbb{E}[Y] > \lambda \sqrt{n}\), so \(\mathbb{P}(Y > 2 \lambda \sqrt{n}) < \varepsilon\).
+    \end{itemize}
+
+    \emph{Step 3: color.} By \autoref{lem:small-sets-3-colorable} with \(C = 2\lambda\), with probability more than \(1 - \varepsilon\), every set of at most \(2 \lambda \sqrt{n}\) vertices induces a \(3\)-colorable graph. Together with Step~2, with probability more than \(1 - 2\varepsilon\) there is \(S\) with
+    \[
+        \abs{S} \le 2 \lambda \sqrt{n} , \qquad \chi(G - S) \le u , \qquad \chi(G[S]) \le 3 .
+    \]
+    Color \(G - S\) with colors \(1, \ldots, u\) and \(G[S]\) with new colors \(u+1, u+2, u+3\). Edges between \(S\) and \(V \setminus S\) join different palettes, so \(\chi(G) \le u + 3\). Hence
+    \[
+        \mathbb{P}\bigl( \chi(G) \in \{ u, u+1, u+2, u+3 \} \bigr) \ge 1 - 3\varepsilon . \qedhere
+    \]
+\end{proof}
+
+\begin{proof}[Proof of \autoref{lem:small-sets-3-colorable}]
+    Suppose some small set needs \(4\) colors. Let \(S\) be a smallest set with \(\chi(G[S]) \ge 4\). For every \(v \in S\), \(G[S - v]\) is \(3\)-colorable. If \(\deg_{S}(v) \le 2\), we could extend this coloring to \(v\). So \(\deg_{S}(v) \ge 3\) for all \(v \in S\), and \(e(G[S]) \ge \frac{3}{2} \abs{S}\).
+
+    Union bound over the choice of \(S\) (\(\abs{S} = t\)) and of \(\frac{3}{2} t\) edges inside \(S\), using \(\binom{a}{b} \le (\frac{ea}{b})^{b}\):
+    \begin{align*}
+        \mathbb{P}\bigl( \exists S : \abs{S} \le C \sqrt{n}, \ \chi(G[S]) \ge 4 \bigr)
+        &\le \sum_{t=4}^{C \sqrt{n}} \binom{n}{t} \binom{\binom{t}{2}}{\frac{3}{2} t} p^{\frac{3}{2} t}
+        \le \sum_{t=4}^{C \sqrt{n}} \Bigl( \frac{ne}{t} \Bigr)^{t} \Bigl( \frac{te}{3} \Bigr)^{\frac{3}{2} t} n^{-\frac{3}{2} \alpha t} \\
+        &= \sum_{t=4}^{C \sqrt{n}} \Bigl( \frac{e^{5/2}}{3^{3/2}} \, n^{1 - \frac{3}{2} \alpha} \, t^{\frac{1}{2}} \Bigr)^{t}
+        \le \sum_{t=4}^{C \sqrt{n}} \bigl( C' n^{\frac{5}{4} - \frac{3}{2} \alpha} \bigr)^{t} ,
+    \end{align*}
+    using \(t \le C \sqrt{n}\) in the last step. Since \(\alpha > \frac{5}{6}\), we have \(\frac{5}{4} - \frac{3}{2} \alpha = -\eta\) for some \(\eta > 0\). So the sum is at most \(\sum_{t \ge 4} (C' n^{-\eta})^{t} = o(1)\).
+\end{proof}
+
+\begin{remark}[What else is known]
+    \begin{itemize}
+        \item \emph{Two values.} For every \(\alpha > \frac{1}{2}\) and \(p = n^{-\alpha}\), there is \(u = u(n, p)\) such that with high probability \(\chi(G(n, p)) \in \{ u, u+1 \}\) (\L{}uczak; Alon--Krivelevich).
+        \item \emph{Non-concentration for \(p = \frac{1}{2}\).} Heckel (and Heckel--Riordan) showed there is no interval \(I\) of length \(n^{\frac{1}{2} - o(1)}\) with \(\chi(G(n, \frac{1}{2})) \in I\) with high probability (for infinitely many \(n\)). So the \(\sqrt{n}\) window of \autoref{thm:shamir-spencer} is essentially best possible.
+    \end{itemize}
+\end{remark}

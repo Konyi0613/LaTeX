@@ -1,0 +1,1127 @@
+\chapter{Gradient Boosted Decision Tree}
+\lecture{26}{2 Dec.}{}
+
+\begin{prev}
+    The random forest (\autoref{alg:rf}) is bagging of randomized C\&RT
+    trees, with automatic validation (\(\Eoob\)) and feature selection
+    (permutation importance). It combines trees by a \emph{uniform} vote.
+\end{prev}
+
+AdaBoost (\autoref{alg:adaboost}) combines hypotheses by a \emph{linear}
+vote instead. This chapter first puts decision trees into AdaBoost. To see
+what AdaBoost really optimizes, it then rewrites AdaBoost as gradient descent
+on an error function. Replacing that error function by any other one gives
+gradient boosting, and with the squared error it gives the gradient boosted
+decision tree for regression. The chapter ends with a map of all the
+aggregation models of this part of the course.
+
+\section{Adaptive Boosted Decision Tree}\label{sec:adaboost-dtree}
+
+\source{slides p.2--6}
+
+\subsection{From Random Forest to AdaBoost-DTree}
+
+Here are the random forest and AdaBoost with decision trees side by side.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \begin{algorithm}[H]
+            \caption{Random Forest (recall)}\label{alg:rf-recall2}
+            \hlp{\textsf{RandomForest}}\((\mathcal{D})\):\\
+            \For{\(t = 1, 2, \dots, T\)}{
+                request size-\(N'\) data \(\tilde{\mathcal{D}}_t\) by
+                    \hlb{bootstrapping} with \(\mathcal{D}\)\;
+                obtain tree \(g_t\) by
+                    \textsf{Randomized-DTree}\((\tilde{\mathcal{D}}_t)\)\;
+            }
+            \Return \(G = \operatorname{Uniform}(\{g_t\})\)\;
+        \end{algorithm}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.5\textwidth}
+        \begin{algorithm}[H]
+            \caption{AdaBoost-DTree}\label{alg:adaboost-dtree}
+            \hlp{\textsf{AdaBoost-DTree}}\((\mathcal{D})\):\\
+            \For{\(t = 1, 2, \dots, T\)}{
+                reweight data by \(\hlb{\bm{u}^{(t)}}\)\;
+                obtain tree \(g_t\) by
+                    \textsf{DTree}\((\mathcal{D}, \hlb{\bm{u}^{(t)}})\)\;
+                calculate `vote' \(\alpha_t\) of \(g_t\)\;
+            }
+            \Return \(G = \operatorname{LinearHypo}(\{(g_t,
+                \alpha_t)\})\)\;
+        \end{algorithm}
+    \end{minipage}
+\end{center}
+
+The two loops differ in three places.
+\begin{itemize}
+    \item The random forest gets diversity from bootstrap samples. AdaBoost
+        gets it from example weights \(\bm{u}^{(t)}\), chosen so that
+        \(g_{t-1}\) looks bad under \(\bm{u}^{(t)}\) (\autoref{sec:reweighting}).
+    \item The random forest uses a fully-grown randomized tree. AdaBoost must
+        hand the weights to the tree algorithm.
+    \item The random forest votes uniformly. AdaBoost gives each tree its own
+        vote \(\alpha_t\).
+\end{itemize}
+
+The second point is new. C\&RT (\autoref{alg:cart}) was written for
+unweighted data.
+
+\begin{moral}
+    Need: \hlp{weighted} \textsf{DTree}\((\mathcal{D}, \hlb{\bm{u}^{(t)}})\).
+\end{moral}
+
+\subsection{Weighted Decision Tree Algorithm}
+
+\textbf{Weighted algorithm.} A weighted algorithm should
+\[
+    \text{minimize (regularized) }
+    \Ein^{\bm{u}}(h) = \frac{1}{N} \sum_{n=1}^N u_n \cdot \err \bigl( y_n,
+    h(\bm{x}_n) \bigr) .
+\]
+
+One way is to open C\&RT and put \(u_n\) into every part that counts
+examples: the impurity, the leaf constants, the pruning. That is a lot of
+places to change. The deck takes another route: if using an existing
+algorithm as a \hlo{\textbf{black box}} (no modifications), how do we get
+\(\Ein^{\bm{u}}\) approximately optimized? Change the data, not the
+algorithm.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \raggedright
+        \textbf{`Weighted' algorithm in bagging}\\[2pt]
+        \hlb{weights \(\bm{u}\)} expressed by bootstrap-\hlr{sampled}
+        \hlb{copies}\\
+        --- request size-\(N'\) data \(\tilde{\mathcal{D}}_t\) by
+        \hlr{bootstrapping} with \(\mathcal{D}\).
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+        \raggedright
+        \textbf{A general randomized base algorithm}\\[2pt]
+        \hlb{weights \(\bm{u}\)} expressed by \hlr{sampling} proportional
+        to \(\hlb{u_n}\)\\
+        --- request size-\(N'\) data \(\tilde{\mathcal{D}}_t\) by
+        \hlr{sampling \(\propto \bm{u}\)} on \(\mathcal{D}\).
+    \end{minipage}
+\end{center}
+
+The left column is the view of \autoref{sec:reweighting}. In bagging, the
+weight \(u_n\) of an example is the number of copies of it in the bootstrap
+sample. The base algorithm never sees a weight. It just sees some examples
+more often than others.
+
+The right column turns this around. Given weights \(\bm{u}\), draw \(N'\)
+examples with replacement, picking \((\bm{x}_n, y_n)\) with probability
+\(u_n / \sum_m u_m\) at each draw. A heavy example then appears many times in
+\(\tilde{\mathcal{D}}_t\), and a light one rarely. The unweighted error that
+\textsf{DTree} minimizes on \(\tilde{\mathcal{D}}_t\) is then, on average, the
+weighted error on \(\mathcal{D}\). This is the same trick that logistic
+regression used with SGD in \autoref{sec:reweighting}.
+
+\begin{moral}
+    AdaBoost-DTree: often via AdaBoost \(+\) \hlr{\textbf{sampling}}
+    \(\propto \hlb{\bm{u}^{(t)}}\) \(+\) \textsf{DTree}\((\tilde{\mathcal{D}}_t)\)
+    without modifying \textsf{DTree}.
+\end{moral}
+
+\subsection{Weak Decision Tree Algorithm}
+
+AdaBoost: \hlr{\textbf{votes}} \(\hlr{\alpha_t} = \ln \sfactor_t = \ln
+\sqrt{\frac{1 - \hlb{\epsilon_t}}{\hlb{\epsilon_t}}}\) with
+\hlb{weighted error rate \(\epsilon_t\)}.
+
+Now suppose \textsf{DTree} is the usual fully-grown tree. Follow the chain:
+\begin{align*}
+    &\text{if \green{fully grown} tree trained on \green{all}
+    \(\green{\bm{x}_n}\)}\\
+    \Longrightarrow\ & \Ein(g_t) = 0 \text{ if all \(\bm{x}_n\) different}\\
+    \Longrightarrow\ & \Ein^{\bm{u}}(g_t) = 0\\
+    \Longrightarrow\ & \hlb{\epsilon_t} = 0\\
+    \Longrightarrow\ & \hlr{\alpha_t = \infty} \text{
+    (\hlr{\textbf{autocracy}}!!)}
+\end{align*}
+
+Each step is short. A fully-grown tree keeps splitting until every leaf is
+pure, so it classifies every distinct training input correctly. If every
+example is classified correctly, any weighted sum of the errors is \(0\), so
+\(\epsilon_t = 0\). Then \(\frac{1 - \epsilon_t}{\epsilon_t} = \infty\) and
+\(\alpha_t = \infty\).
+
+An infinite vote means \(G = g_t\): one tree decides everything and the other
+trees are ignored. That is `autocracy', the opposite of aggregation. The
+boosting idea needs many \emph{weak} hypotheses that each fix a little, not one
+tree that already fits the data perfectly.
+
+Need: \green{\textbf{pruned}} tree trained on \hlp{\textbf{some}}
+\(\bm{x}_n\) to be \hlo{\textbf{weak}}.
+\begin{itemize}
+    \item \green{\textbf{pruned}}: usual pruning
+        (\autoref{sec:cart-heuristics}), or just \green{\textbf{limiting
+        tree height}};
+    \item \hlp{\textbf{some}}: \hlp{\textbf{sampling \(\propto
+        \bm{u}^{(t)}\)}}.
+\end{itemize}
+
+Both changes make \(\epsilon_t = 0\) unlikely. A pruned tree cannot fit
+every example. A tree trained on a sample has not seen every example, so it
+can still make errors on \(\mathcal{D}\). The sampling is already there from
+the previous subsection, so it does two jobs at once: it carries the weights
+and it weakens the tree.
+
+\begin{moral}
+    AdaBoost-DTree: often via AdaBoost \(+\) \hlp{\textbf{sampling}
+    \(\propto \bm{u}^{(t)}\)} \(+\) \green{\textbf{pruned}}
+    \textsf{DTree}\((\tilde{\mathcal{D}})\).
+\end{moral}
+
+Put together, step 2 of AdaBoost-DTree (\autoref{alg:adaboost-dtree}),
+`obtain tree \(g_t\) by \textsf{DTree}\((\mathcal{D}, \bm{u}^{(t)})\)', is
+carried out as follows.
+
+\begin{algorithm}[H]
+    \caption{Weighted \textsf{DTree} by Sampling}\label{alg:weighted-dtree}
+    \textsf{DTree}\((\mathcal{D}, \hlb{\bm{u}^{(t)}})\):\\
+    request size-\(N'\) data \(\tilde{\mathcal{D}}_t\) by
+        \hlp{sampling \(\propto \bm{u}^{(t)}\)} on \(\mathcal{D}\): each of
+        the \(N'\) draws, with replacement, picks \((\bm{x}_n, y_n)\) with
+        probability \(\hlb{u_n^{(t)}} / \sum_{m=1}^N \hlb{u_m^{(t)}}\)\;
+    obtain \(g_t\) by \green{pruned} \textsf{DTree}\((\tilde{\mathcal{D}}_t)\),
+        the ordinary unweighted C\&RT (\autoref{alg:cart}) with pruning or a
+        limited height\;
+    \Return \(g_t\)\;
+\end{algorithm}
+
+The weights are used only to draw \(\tilde{\mathcal{D}}_t\); C\&RT itself is
+untouched.
+
+\begin{remark}[\(\epsilon_t\) is computed on \((\mathcal{D}, \bm{u}^{(t)})\),
+    not on \(\tilde{\mathcal{D}}_t\)]
+    \(\tilde{\mathcal{D}}_t\) is used only to train \(g_t\). The rest of the
+    round goes back to the whole data set with its weights:
+    \[
+        \epsilon_t = \frac{\sum_{n=1}^N u_n^{(t)} \llbracket y_n \ne
+        g_t(\bm{x}_n) \rrbracket}{\sum_{n=1}^N u_n^{(t)}} ,
+    \]
+    the sum running over all \(N\) examples of \(\mathcal{D}\), as in
+    \autoref{alg:adaboost}. Then \(\alpha_t = \ln \sfactor_t\) and
+    \(\bm{u}^{(t+1)}\) follow from this \(\epsilon_t\).
+
+    Why not measure the error on \(\tilde{\mathcal{D}}_t\)? There \(g_t\) was
+    trained, so its error is optimistic; a tree that fits
+    \(\tilde{\mathcal{D}}_t\) perfectly would get \(\epsilon_t = 0\) and
+    \(\alpha_t = \infty\) again. On \((\mathcal{D}, \bm{u}^{(t)})\), the
+    examples that were not drawn also count, so \(\epsilon_t\) reflects how
+    well \(g_t\) does on the weighted problem AdaBoost actually poses.
+\end{remark}
+
+\subsection{AdaBoost with Extremely-Pruned Tree}
+
+\begin{question}
+    What if \textsf{DTree} with \green{\textbf{height \(\le 1\)}} (extremely
+    pruned)?
+\end{question}
+
+\textbf{\textsf{DTree} (C\&RT) with height \(\le 1\).} A tree of height
+\(1\) has one branch at the root and two leaves below it. Its only learning
+step is to learn the \hlr{branching criteria}:
+\[
+    b(\bm{x}) = \argmin_{\text{decision stumps } h(\bm{x})}
+    \sum_{c=1}^{\hlo{2}} \abs{\mathcal{D}_c \text{ with } h} \cdot
+    \hlr{\mathrm{impurity}}(\mathcal{D}_c \text{ with } h) .
+\]
+--- if \hlr{impurity} \(=\) \hlr{binary classification error},
+\green{\textbf{just a decision stump, remember? :-)}}
+
+Why? For a candidate branch \(h\), let \(G_h\) be the height-\(1\) tree with
+branch \(h\) and leaves \(y_1^*, y_2^*\), where \(y_c^*\) is the majority label
+of branch \(c\). The claim rests on two facts.
+
+\begin{enumerate}
+    \item \textbf{\(G_h\) is a decision stump.} \(G_h\) outputs \(y_1^*\) on
+        one side of the cut \(x_i = \theta\) and \(y_2^*\) on the other.
+    \item \textbf{The branching criterion is \(N \cdot \Ein(G_h)\).} With
+        classification error as impurity (\autoref{sec:cart-heuristics}),
+        branch \(c\) contributes
+        \[
+            \abs{\mathcal{D}_c} \cdot \mathrm{impurity}(\mathcal{D}_c) =
+            \abs{\mathcal{D}_c} \cdot \frac{1}{\abs{\mathcal{D}_c}} \sum_{n
+            \in \mathcal{D}_c} \llbracket y_n \ne y_c^* \rrbracket = \sum_{n
+            \in \mathcal{D}_c} \llbracket y_n \ne y_c^* \rrbracket ,
+        \]
+        the number of errors of its leaf. Every example falls in exactly one
+        branch, so the two branches together count the errors of \(G_h\):
+        \[
+            \sum_{c=1}^2 \abs{\mathcal{D}_c} \cdot
+            \mathrm{impurity}(\mathcal{D}_c) = \sum_{n=1}^N \llbracket y_n \ne
+            G_h(\bm{x}_n) \rrbracket = N \cdot \Ein(G_h) .
+        \]
+\end{enumerate}
+
+Therefore
+\[
+    b = \argmin_{h} N \cdot \Ein(G_h) ,
+\]
+so height-\(1\) C\&RT returns the decision stump with the smallest \(\Ein\),
+which is exactly what the decision stump algorithm
+(\autoref{sec:adaboost-action}) returns. (Each leaf already takes the best
+label for its side, so trying every cut covers every stump.)
+
+\begin{note}
+    Fact 2 is where the condition `impurity \(=\) binary classification
+    error' is needed. With the Gini index, fact 1 still holds, but the
+    criterion is no longer \(N \cdot \Ein\), so the chosen stump need not
+    have the smallest \(\Ein\). In AdaBoost the examples carry weights
+    \(u_n\); counting \(u_n\) instead of \(1\) for each example (with
+    \(y_c^*\) the weighted majority), fact 2 becomes \(N \cdot
+    \Ein^{\bm{u}}(G_h)\).
+\end{note}
+
+\begin{moral}
+    AdaBoost-\green{Stump} \(=\) \green{\textbf{special case}} of
+    AdaBoost-DTree.
+\end{moral}
+
+So AdaBoost-Stump was AdaBoost-DTree all along, with the most extreme
+pruning. A stump never reaches \(\epsilon_t = 0\) on a data set that no
+single cut separates, so it is weak enough without sampling; this is why
+AdaBoost-Stump could use the weights directly.
+
+\begin{note}
+    \(\alpha_t = \infty\) can still happen: if \(g_t\) classifies all of
+    \(\mathcal{D}\) correctly (e.g.\ one cut separates \(\mathcal{D}\)), then
+    \(\epsilon_t = 0\). Sampling and pruning make this unlikely, not
+    impossible. It is harmless, though: unlike a fully-grown tree, a weak
+    \(g_t\) reaches \(\epsilon_t = 0\) only when the data really are that
+    simple. In practice one stops there, or clips \(\epsilon_t\) to a small
+    positive number.
+\end{note}
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    When running AdaBoost-DTree with sampling and getting a decision tree
+    \(g_t\) such that \(g_t\) achieves zero error on the sampled data set
+    \(\tilde{\mathcal{D}}_t\). Which of the following is possible?
+    \begin{enumerate}[(1)]
+        \item \(\alpha_t < 0\);
+        \item \(\alpha_t = 0\);
+        \item \(\alpha_t > 0\);
+        \item all of the above.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). While \(g_t\) achieves zero error on \(\tilde{\mathcal{D}}_t\),
+    \(g_t\) may not achieve zero weighted error on \((\mathcal{D},
+    \bm{u}^{(t)})\) and hence \(\epsilon_t\) can be anything, even \(\ge
+    \frac{1}{2}\). Then, \(\alpha_t\) can be \(\le 0\).
+\end{proof}
+
+This is the point of sampling: zero error on \(\tilde{\mathcal{D}}_t\) no
+longer means \(\epsilon_t = 0\), because \(\epsilon_t\) is measured on all of
+\(\mathcal{D}\). Recall from \autoref{sec:adaboost-alg} that \(\alpha_t > 0\)
+exactly when \(\epsilon_t < \frac{1}{2}\).
+
+\section{Optimization View of AdaBoost}\label{sec:adaboost-opt}
+
+\source{slides p.7--13}
+
+AdaBoost was built from an idea: re-weight so that the last hypothesis looks
+bad, then vote. It was never written as the minimization of an error, as
+linear regression or logistic regression were. This section shows that it is
+one: AdaBoost is gradient descent on a particular error function. That view
+is what later lets us change the error function.
+
+\subsection{Example Weights of AdaBoost}
+
+The update of AdaBoost (\autoref{alg:adaboost}) has two cases. Both fit in one
+formula:
+\begin{align*}
+    \hlp{u_n^{(t+1)}} &=
+    \begin{cases}
+        \hlp{u_n^{(t)}} \cdot \sfactor_t & \green{\textbf{if incorrect}}\\
+        \hlp{u_n^{(t)}} / \sfactor_t & \green{\textbf{if correct}}
+    \end{cases}\\
+    &= \hlp{u_n^{(t)}} \cdot \sfactor_t^{\,-y_n \hlb{g_t(\bm{x}_n)}} =
+    \hlp{u_n^{(t)}} \cdot \hlr{\exp \bigl( -y_n \alpha_t \hlb{g_t(\bm{x}_n)}
+    \bigr)} .
+\end{align*}
+
+Check the middle form. When \(g_t\) is incorrect, \(y_n g_t(\bm{x}_n) = -1\)
+and the factor is \(\sfactor_t^{1}\). When it is correct, \(y_n
+g_t(\bm{x}_n) = +1\) and the factor is \(\sfactor_t^{-1}\). The last form
+uses \(\sfactor_t = e^{\alpha_t}\), which is \(\alpha_t = \ln \sfactor_t\)
+read backwards.
+
+Now apply the update \(T\) times, starting from \(u_n^{(1)} = \frac{1}{N}\).
+The factors multiply, and a product of exponentials is the exponential of a
+sum:
+\[
+    \hlp{u_n^{(T+1)}} = \hlp{u_n^{(1)}} \cdot \prod_{t=1}^T \hlr{\exp \bigl(
+    -y_n \alpha_t \hlb{g_t(\bm{x}_n)} \bigr)} = \frac{1}{N} \cdot \exp
+    \Biggl( -y_n \colorbox{orange!25}{\(\displaystyle \sum_{t=1}^T
+    \hlr{\alpha_t} \hlb{g_t(\bm{x}_n)}\)} \Biggr) .
+\]
+
+The sum in the box also appears in the final hypothesis.
+\begin{itemize}
+    \item Recall: \(G(\bm{x}) = \sign \Bigl( \colorbox{orange!25}{\(\displaystyle
+        \sum_{t=1}^T \hlr{\alpha_t} \hlb{g_t(\bm{x})}\)} \Bigr)\).
+    \item \(\colorbox{orange!25}{\(\displaystyle \sum_{t=1}^T \hlr{\alpha_t}
+        \hlb{g_t(\bm{x})}\)}\): \hlr{\textbf{voting score}} of \(\{g_t\}\) on
+        \(\bm{x}\).
+\end{itemize}
+
+\begin{moral}
+    AdaBoost: \(\hlp{u_n^{(T+1)}} \propto \exp \bigl( -y_n
+    (\,\colorbox{red!12}{\hlr{voting score on \(\bm{x}_n\)}}\,) \bigr)\).
+\end{moral}
+
+So the weight of an example is not an arbitrary history of updates. It
+depends only on how the current vote treats that example.
+
+\subsection{Voting Score and Margin}
+
+The voting score is a linear model in disguise. Linear blending
+(\autoref{sec:linear-blending}) is
+\[
+    \text{linear blending} = \hlr{\text{LinModel}} + \hlb{\text{hypotheses
+    as transform}} + \xcancel{\text{constraints}} ,
+\]
+and in that language
+\[
+    G(\bm{x}_n) = \sign \Biggl( \overbrace{\sum_{t=1}^T
+    \underbrace{\hlr{\alpha_t}}_{\hlr{w_i}}
+    \underbrace{\hlb{g_t(\bm{x}_n)}}_{\hlb{\phi_i(\bm{x}_n)}}}^{\text{\hlp{voting
+    score}}} \Biggr) .
+\]
+The \(g_t\) play the role of a feature transform \(\bm{\phi}\), and the
+\(\alpha_t\) are the weights \(\bm{w}\). The constraint \(\alpha_t \ge 0\) of
+linear blending is crossed out: as the Fun Time above showed, AdaBoost can
+produce \(\alpha_t \le 0\).
+
+And the hard-margin SVM \green{\textbf{margin}} \(= \frac{y_n \cdot
+(\bm{w}^\top \bm{\phi}(\bm{x}_n) + b)}{\norm{\bm{w}}}\),
+\hlo{\textbf{remember? :-)}} (\autoref{sec:standard-lm}). The voting score
+has no \(b\) and is not divided by \(\norm{\bm{w}}\), so it is an
+unnormalized version of the same quantity.
+
+\begin{moral}
+    \(y_n\)(voting score) \(=\) signed \& unnormalized
+    \green{\textbf{margin}}.
+\end{moral}
+
+Signed means: positive when \(G\) classifies \(\bm{x}_n\) correctly,
+negative when it does not. A large positive value means \(\bm{x}_n\) is
+correct and far from the boundary, which is what the SVM wanted too. So
+\begin{align*}
+    &\text{want } y_n(\text{voting score}) \text{ \green{\textbf{positive
+    \& large}}}\\
+    \iff{} &\exp \bigl( -y_n(\text{voting score}) \bigr)
+    \text{ \green{\textbf{small}}}\\
+    \iff{} &u_n^{(T+1)} \text{ \green{\textbf{small}}} .
+\end{align*}
+The first step holds because \(\exp(-z)\) decreases in \(z\). The second is
+the moral above.
+
+\begin{moral}
+    Claim: AdaBoost \green{\textbf{decreases}} \(\sum_{n=1}^N
+    u_n^{(t)}\).
+\end{moral}
+
+If every \(u_n\) small means every example has a large margin, then AdaBoost
+should drive the total weight down. The next subsections show that it does.
+
+\subsection{AdaBoost Error Function}
+
+\begin{claim}\label{clm:adaboost-decrease}
+    AdaBoost \green{decreases} \(\sum_{n=1}^N u_n^{(t)}\) and thus somewhat
+    \green{\textbf{minimizes}}
+    \[
+        \sum_{n=1}^N \hlp{u_n^{(T+1)}} = \frac{1}{N} \sum_{n=1}^N \exp
+        \Biggl( -\hlr{y_n} \sum_{t=1}^T \alpha_t \hlb{g_t(\bm{x}_n)} \Biggr)
+        .
+    \]
+\end{claim}
+
+This is an average over the examples of one quantity per example, so it is
+an in-sample error. Write it with the linear score, as for the linear models
+of \autoref{sec:linmodels-binary}.
+
+\begin{center}
+    \begin{minipage}[c]{0.52\textwidth}
+        Linear score \(\hlb{s} = \sum_{t=1}^T \alpha_t
+        \hlb{g_t(\bm{x}_n)}\).
+        \begin{itemize}
+            \item \(\err_{0/1}(\hlb{s}, \hlr{y}) = \llbracket \hlr{y}\hlb{s}
+                \le 0 \rrbracket\).
+            \item \(\errhat_{\mathrm{ADA}}(\hlb{s}, \hlr{y}) = \exp(-\hlr{y}
+                \hlb{s})\): upper bound of \(\err_{0/1}\) --- called
+                \vocab{\hlp{exponential error measure}}.
+        \end{itemize}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{0.44\textwidth}
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}[errplotaxis]
+                \errplotZeroOne
+                \errplotExp
+                \legend{0/1, ada}
+            \end{axis}
+        \end{tikzpicture}
+    \end{minipage}
+\end{center}
+
+Why an upper bound? When \(ys \le 0\), the 0/1 error is \(1\) and
+\(\exp(-ys) \ge e^0 = 1\). When \(ys > 0\), the 0/1 error is \(0\) and
+\(\exp(-ys) > 0\). The curve is also smooth and convex, so it is easy to
+minimize. It sits next to the hinge error of the SVM
+(\autoref{sec:svm-as-reg}) and the scaled cross-entropy error of logistic
+regression (\autoref{prop:sce-bound}): three different convex upper bounds of
+the same 0/1 error. The exponential one punishes a negative margin the
+hardest, since it grows exponentially rather than linearly.
+
+\begin{moral}
+    \(\errhat_{\mathrm{ADA}}\): \hlp{\textbf{algorithmic error measure}} by
+    \hlp{\textbf{convex upper bound}} of \(\err_{0/1}\).
+\end{moral}
+
+\subsection{Gradient Descent on AdaBoost Error Function}
+
+How does AdaBoost minimize this error? Recall gradient descent
+(\hlo{\textbf{remember? :-)}}, \autoref{sec:gd}). At iteration \(t\), it picks
+the direction \(\bm{v}\) by
+\[
+    \min_{\norm{\bm{v}} = 1} \Ein(\bm{w}_t + \hlr{\eta} \bm{v}) \approx
+    \underbrace{\Ein(\bm{w}_t)}_{\text{known}} +
+    \underbrace{\hlr{\eta}}_{\text{given positive}} \hlb{\bm{v}}^\top
+    \underbrace{\nabla \Ein(\bm{w}_t)}_{\text{known}} .
+\]
+
+AdaBoost does the same thing, but the thing it moves is a function, not a
+vector. After \(t - 1\) rounds the current score is \(\sum_{\tau=1}^{t-1}
+\alpha_\tau g_\tau(\bm{x})\). One more round adds \(\eta\, h(\bm{x})\). So
+the hypothesis \(h\) plays the role of the direction \(\bm{v}\), and \(\eta\)
+is the step size. At iteration \(t\), to find \(\hlb{g_t}\), solve
+\begin{align*}
+    \min_{\hlb{h}} \quad \widehat{E}_{\mathrm{ADA}}
+    &= \frac{1}{N} \sum_{n=1}^N \exp \Biggl( -y_n \Biggl(
+        \hlp{\sum_{\tau=1}^{t-1} \alpha_\tau g_\tau(\bm{x}_n)} + \hlr{\eta}
+        \hlb{h(\bm{x}_n)} \Biggr) \Biggr)\\
+    &= \sum_{n=1}^N \hlp{u_n^{(t)}} \exp \bigl( -y_n \hlr{\eta}
+        \hlb{h(\bm{x}_n)} \bigr)\\
+    &\overset{\text{taylor}}{\approx} \sum_{n=1}^N \hlp{u_n^{(t)}} \bigl( 1 -
+        y_n \hlr{\eta} \hlb{h(\bm{x}_n)} \bigr) = \hlp{\sum_{n=1}^N
+        u_n^{(t)}} - \hlr{\eta} \sum_{n=1}^N \hlp{u_n^{(t)}} y_n
+        \hlb{h(\bm{x}_n)} .
+\end{align*}
+
+Line by line:
+\begin{enumerate}
+    \item Split the exponential into two factors, \(\exp \bigl( -y_n \sum_\tau
+        \alpha_\tau g_\tau(\bm{x}_n) \bigr) \cdot \exp \bigl( -y_n \eta
+        h(\bm{x}_n) \bigr)\). By the previous subsection, the first factor
+        divided by \(N\) is exactly \(u_n^{(t)}\). This gives the second line.
+    \item For small \(\eta\), the first-order Taylor expansion \(e^{z} \approx
+        1 + z\) (\autoref{thm:taylor}) gives the third line.
+    \item The first sum does not depend on \(h\), and \(\eta > 0\) is given.
+        So minimizing the whole expression means making the last sum as
+        large as possible.
+\end{enumerate}
+
+\begin{moral}
+    Good \(\hlb{h}\): minimize \(\sum_{n=1}^N \hlp{u_n^{(t)}} \bigl(
+    -y_n \hlb{h(\bm{x}_n)} \bigr)\).
+\end{moral}
+
+\subsection{Learning Hypothesis as Optimization}
+
+\[
+    \text{finding good } \hlb{h} \text{ (\hlb{function direction})} \iff
+    \text{minimize } \sum_{n=1}^N \hlp{u_n^{(t)}} \bigl( -y_n
+    \hlb{h(\bm{x}_n)} \bigr) .
+\]
+
+For binary classification, where \(y_n\) and \(\hlb{h(\bm{x}_n)}\) both
+\(\in \{-1, +1\}\):
+\begin{align*}
+    \sum_{n=1}^N \hlp{u_n^{(t)}} \bigl( -y_n \hlb{h(\bm{x}_n)} \bigr)
+    &= \sum_{n=1}^N \hlp{u_n^{(t)}}
+    \begin{cases}
+        -1 & \text{if } y_n = \hlb{h(\bm{x}_n)}\\
+        +1 & \text{if } y_n \ne \hlb{h(\bm{x}_n)}
+    \end{cases}\\
+    &= -\sum_{n=1}^N \hlp{u_n^{(t)}} + \sum_{n=1}^N \hlp{u_n^{(t)}}
+    \begin{cases}
+        0 & \text{if } y_n = \hlb{h(\bm{x}_n)}\\
+        2 & \text{if } y_n \ne \hlb{h(\bm{x}_n)}
+    \end{cases}\\
+    &= -\sum_{n=1}^N \hlp{u_n^{(t)}} + 2 \Ein^{\hlp{\bm{u}^{(t)}}}(\hlb{h})
+    \cdot N .
+\end{align*}
+
+The second line adds \(1\) inside each case and subtracts it again outside.
+The third line uses \(\Ein^{\bm{u}}(h) = \frac{1}{N} \sum_n u_n
+\llbracket y_n \ne h(\bm{x}_n) \rrbracket\) with the 0/1 error, so
+\(\sum_n u_n \cdot 2 \llbracket y_n \ne h(\bm{x}_n) \rrbracket = 2N
+\Ein^{\bm{u}}(h)\). The first term does not depend on \(h\). So the best
+direction \(h\) is the one with the smallest weighted 0/1 error.
+
+--- who \hlb{minimizes \(\Ein^{\bm{u}^{(t)}}(h)\)}? \hlo{\textbf{\(\mathcal{A}\)
+in AdaBoost! :-)}}
+
+\begin{moral}
+    \(\mathcal{A}\): \textbf{good} \(g_t = h\) for `gradient descent'.
+\end{moral}
+
+So the base algorithm of AdaBoost was doing gradient descent all along. Each
+\(g_t\) is the (approximately) best descent direction for the exponential
+error.
+
+\subsection{Deciding Blending Weight as Optimization}
+
+The direction is chosen. Now the step size.
+
+AdaBoost finds \(\hlb{g_t}\) by approximately
+\[
+    \min_{\hlb{h}} \widehat{E}_{\mathrm{ADA}} = \sum_{n=1}^N \hlp{u_n^{(t)}}
+    \exp \bigl( -y_n \hlr{\eta} \hlb{h(\bm{x}_n)} \bigr) ;
+\]
+after finding \(\hlb{g_t}\), how about
+\[
+    \min_{\hlr{\eta}} \widehat{E}_{\mathrm{ADA}} = \sum_{n=1}^N
+    \hlp{u_n^{(t)}} \exp \bigl( -y_n \hlr{\eta} \hlb{g_t(\bm{x}_n)} \bigr) ?
+\]
+
+\begin{itemize}
+    \item Optimal \(\eta_t\) somewhat \green{\textbf{`greedily faster'}} than
+        fixed (small) \(\hlr{\eta}\) --- called \vocab{\green{steepest}
+        descent} for optimization. Gradient descent of \autoref{def:gd} uses
+        the same \(\eta\) every step. Here, once the direction \(g_t\) is
+        fixed, we can afford to find the best \(\eta\) along it exactly.
+    \item Two cases inside summation:
+        \begin{itemize}
+            \item \(\colorbox{green!12}{\(y_n = \hlb{g_t(\bm{x}_n)}\)}\):
+                \(\hlp{u_n^{(t)}} \exp(-\hlr{\eta})\) \hfill (correct)
+            \item \(\colorbox{red!12}{\(y_n \ne \hlb{g_t(\bm{x}_n)}\)}\):
+                \(\hlp{u_n^{(t)}} \exp(+\hlr{\eta})\) \hfill (incorrect)
+        \end{itemize}
+    \item \(\widehat{E}_{\mathrm{ADA}} = \Bigl( \sum_{n=1}^N
+        \hlp{u_n^{(t)}} \Bigr) \cdot \Bigl( \colorbox{green!12}{\((1 -
+        \hlb{\epsilon_t})\)} \exp(-\hlr{\eta}) + \colorbox{red!12}{\(\hlb{\epsilon_t}\)}
+        \exp(+\hlr{\eta}) \Bigr)\).
+\end{itemize}
+
+Where does the last line come from? Write \(U = \sum_{n=1}^N u_n^{(t)}\) for
+the total weight. Since \(y_n, g_t(\bm{x}_n) \in \{-1, +1\}\), the exponent
+\(-y_n \eta g_t(\bm{x}_n)\) is \(-\eta\) on a correct example and \(+\eta\) on
+an incorrect one. So split the sum into the two groups and pull the common
+factor out of each:
+\begin{align*}
+    \widehat{E}_{\mathrm{ADA}}
+    &= \sum_{n=1}^N u_n^{(t)} \exp \bigl( -y_n \eta g_t(\bm{x}_n) \bigr)\\
+    &= \sum_{\text{correct } n} u_n^{(t)} \exp(-\eta) + \sum_{\text{incorrect }
+        n} u_n^{(t)} \exp(+\eta)\\
+    &= \Bigl( \sum_{\text{correct } n} u_n^{(t)} \Bigr) \exp(-\eta) + \Bigl(
+        \sum_{\text{incorrect } n} u_n^{(t)} \Bigr) \exp(+\eta) .
+\end{align*}
+The two bracketed sums are fractions of \(U\). By the definition of the
+weighted error rate (\autoref{alg:adaboost}),
+\[
+    \epsilon_t = \frac{\sum_{\text{incorrect } n} u_n^{(t)}}{U}
+    \quad\Longrightarrow\quad
+    \sum_{\text{incorrect } n} u_n^{(t)} = \epsilon_t U ,
+    \qquad
+    \sum_{\text{correct } n} u_n^{(t)} = U - \epsilon_t U = (1 - \epsilon_t)
+    U .
+\]
+Substituting and factoring out \(U\) gives
+\[
+    \widehat{E}_{\mathrm{ADA}} = (1 - \epsilon_t) U \exp(-\eta) + \epsilon_t U
+    \exp(+\eta) = U \cdot \bigl( (1 - \epsilon_t) \exp(-\eta) + \epsilon_t
+    \exp(+\eta) \bigr) ,
+\]
+which is the last line with \(U = \sum_n u_n^{(t)}\).
+
+By solving \(\frac{\partial \widehat{E}_{\mathrm{ADA}}}{\partial \eta} =
+0\), \green{\textbf{steepest}} \(\eta_t = \ln \sqrt{\frac{1 -
+\hlb{\epsilon_t}}{\hlb{\epsilon_t}}} = \alpha_t\), \hlo{\textbf{remember?
+:-)}}
+
+The derivative is the Fun Time below. Setting it to zero gives
+\[
+    (1 - \epsilon_t) e^{-\eta} = \epsilon_t e^{\eta} \iff e^{2\eta} =
+    \frac{1 - \epsilon_t}{\epsilon_t} \iff \eta = \ln \sqrt{\frac{1 -
+    \epsilon_t}{\epsilon_t}} .
+\]
+This is exactly the vote \(\alpha_t = \ln \sfactor_t\) of AdaBoost. The
+formula for \(\alpha_t\) was not a guess: it is the best step size.
+
+\begin{moral}
+    AdaBoost: \green{steepest} descent with \hlb{approximate functional
+    gradient}.
+\end{moral}
+
+`Functional' because the descent direction is a function \(g_t\);
+`approximate' because \(g_t\) only approximately minimizes the Taylor
+expansion, through whatever base algorithm \(\mathcal{A}\) is used.
+
+\Needspace{12\baselineskip}
+\begin{exercise}[Fun Time]
+    With \(\widehat{E}_{\mathrm{ADA}} = \bigl( \sum_{n=1}^N u_n^{(t)}
+    \bigr) \cdot \bigl( (1 - \epsilon_t) \exp(-\eta) + \epsilon_t \exp(+\eta)
+    \bigr)\), which of the following is \(\frac{\partial
+    \widehat{E}_{\mathrm{ADA}}}{\partial \eta}\) that can be used for solving
+    the optimal \(\eta_t\)?
+    \begin{enumerate}[(1)]
+        \item \(\bigl( \sum_{n=1}^N u_n^{(t)} \bigr) \cdot \bigl( +(1 -
+            \epsilon_t) \exp(-\eta) + \epsilon_t \exp(+\eta) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N u_n^{(t)} \bigr) \cdot \bigl( +(1 -
+            \epsilon_t) \exp(-\eta) - \epsilon_t \exp(+\eta) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N u_n^{(t)} \bigr) \cdot \bigl( -(1 -
+            \epsilon_t) \exp(-\eta) + \epsilon_t \exp(+\eta) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N u_n^{(t)} \bigr) \cdot \bigl( -(1 -
+            \epsilon_t) \exp(-\eta) - \epsilon_t \exp(+\eta) \bigr)\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (3). Differentiate \(\exp(-\eta)\) and \(\exp(+\eta)\) with respect to
+    \(\eta\) and you should easily get the result.
+\end{proof}
+
+\section{Gradient Boosting}\label{sec:gradient-boost}
+
+\source{slides p.14--19}
+
+The optimization view separates AdaBoost into two parts: the exponential
+error, and the procedure `pick a direction \(h\), then the best step
+\(\eta\)'. The procedure does not need the exponential error. This section
+keeps the procedure and changes the error.
+
+\subsection{Gradient Boosting for Arbitrary Error Function}
+
+\textbf{AdaBoost.}
+\[
+    \min_{\hlr{\eta}} \min_{\hlb{h}} \frac{1}{N} \sum_{n=1}^N \exp \Biggl(
+    -y_n \Biggl( \hlp{\sum_{\tau=1}^{t-1} \alpha_\tau g_\tau(\bm{x}_n)} +
+    \hlr{\eta} \hlb{h(\bm{x}_n)} \Biggr) \Biggr)
+\]
+with \hlb{binary-output hypothesis \(h\)}.
+
+\textbf{GradientBoost.}
+\[
+    \min_{\hlr{\eta}} \min_{\hlb{h}} \frac{1}{N} \sum_{n=1}^N \err \Biggl(
+    \hlp{\sum_{\tau=1}^{t-1} \alpha_\tau g_\tau(\bm{x}_n)} + \hlr{\eta}
+    \hlb{h(\bm{x}_n)},\, y_n \Biggr)
+\]
+with \hlb{any hypothesis \(h\)} (usually \hlr{real-output} hypothesis).
+
+The only change is the error: \(\exp(-y s)\) becomes \(\err(s, y)\), a
+function of the current score \(s\) and the label \(y\). Since \(\err\) need
+not involve a sign, \(h\) need not output \(\pm 1\) either.
+
+\begin{moral}
+    GradientBoost: allows \hlo{\textbf{extension to different}} \(\err\) for
+    regression/soft classification/etc.
+\end{moral}
+
+\subsection{GradientBoost for Regression}
+
+Take the squared error. Name the score so far \(\hlp{s_n}\):
+\[
+    \min_{\hlr{\eta}} \min_{\hlb{h}} \frac{1}{N} \sum_{n=1}^N \err \Bigl(
+    \underbrace{\hlp{\sum_{\tau=1}^{t-1} \alpha_\tau g_\tau(\bm{x}_n)}}_{\hlp{s_n}}
+    + \hlr{\eta} \hlb{h(\bm{x}_n)},\, y_n \Bigr) \quad \text{with }
+    \err(s, y) = (s - y)^2 .
+\]
+
+As for AdaBoost, fix \(\eta\) and first find the direction \(h\). For each
+example \(n\), view \(\err(s, y_n)\) as a function of the single variable
+\(s\), and expand it around the current score \(s = s_n\) with the step
+\(\Delta = \eta h(\bm{x}_n)\), using the first-order Taylor expansion
+(\autoref{thm:taylor}) \(f(a + \Delta) \approx f(a) + \Delta \cdot f'(a)\):
+\[
+    \err\bigl( s_n + \eta h(\bm{x}_n), y_n \bigr) \approx \err(s_n, y_n) +
+    \eta h(\bm{x}_n) \cdot \left. \frac{\partial \err(s, y_n)}{\partial s}
+    \right|_{s = s_n} .
+\]
+Averaging over \(n\) gives
+\begin{align*}
+    \min_{\hlb{h}} \dots
+    &\overset{\text{taylor}}{\approx} \min_{\hlb{h}} \frac{1}{N}
+        \sum_{n=1}^N \underbrace{\err(\hlp{s_n}, y_n)}_{\text{constant}} +
+        \frac{1}{N} \sum_{n=1}^N \hlr{\eta} \hlb{h(\bm{x}_n)}
+        \colorbox{green!12}{\(\displaystyle \left. \frac{\partial \err(s,
+        y_n)}{\partial s} \right|_{s = \hlp{s_n}}\)}\\
+    &= \min_{\hlb{h}} \quad \text{constants} + \frac{\hlr{\eta}}{N}
+        \sum_{n=1}^N \hlb{h(\bm{x}_n)} \cdot
+        \colorbox{green!12}{\(2(\hlp{s_n} - y_n)\)} .
+\end{align*}
+The derivative of \((s - y_n)^2\) with respect to \(s\) is \(2(s - y_n)\),
+evaluated at \(s_n\). This is the role that \(-y_n\) played for AdaBoost: it
+says, for each example, which way the score should move.
+
+Naïve solution \(\hlb{h(\bm{x}_n)} = \hlo{-\infty} \cdot (\hlp{s_n} -
+y_n)\) if no constraint on \(\hlb{h}\).
+
+The objective is linear in each \(h(\bm{x}_n)\). Giving \(h(\bm{x}_n)\) the
+sign opposite to \(s_n - y_n\) makes the term negative, and making it larger
+makes the term even more negative. Nothing stops this. In AdaBoost the
+problem did not arise because \(h\) was restricted to \(\pm 1\).
+
+\subsection{Learning Hypothesis as Optimization}
+
+\[
+    \min_{\hlb{h}} \quad \text{constants} + \frac{\hlr{\eta}}{N} \sum_{n=1}^N
+    2 \hlb{h(\bm{x}_n)} (\hlp{s_n} - y_n)
+\]
+
+\begin{itemize}
+    \item \hlr{Magnitude} of \(\hlb{h}\) does not matter: because
+        \(\hlr{\eta}\) will be optimized next. Only the direction of \(h\)
+        matters now; doubling \(h\) and halving \(\eta\) gives the same
+        step.
+    \item \hlr{Penalize large magnitude} to avoid naïve solution:
+        \begin{align*}
+            \min_{\hlb{h}} \quad &\text{constants} + \frac{\hlr{\eta}}{N}
+                \sum_{n=1}^N \Bigl( 2 \hlb{h(\bm{x}_n)} (\hlp{s_n} - y_n) +
+                \hlr{(\hlb{h(\bm{x}_n)})^2} \Bigr)\\
+            = {} &\text{constants} + \frac{\hlr{\eta}}{N} \sum_{n=1}^N
+                \Bigl( \text{constant} + \bigl( \hlb{h(\bm{x}_n)} - (y_n -
+                \hlp{s_n}) \bigr)^2 \Bigr) .
+        \end{align*}
+        The second line completes the square: \(2h(s - y) + h^2 = \bigl( h -
+        (y - s) \bigr)^2 - (y - s)^2\), and \(-(y_n - s_n)^2\) does not
+        depend on \(h\).
+    \item Solution of \hlr{penalized} \hlb{approximate functional gradient}:
+        squared-error \hlb{regression} on
+        \[
+            \{(\bm{x}_n, \underbrace{y_n -
+            \hlp{s_n}}_{\hlo{\textbf{residual}}})\} .
+        \]
+\end{itemize}
+
+So the best direction is a hypothesis that predicts the
+\vocab{residual} \(y_n - s_n\) (\autoref{def:residual}): how far the current
+score still is from the target on each example. Any squared-error regression
+algorithm can find it.
+
+\begin{moral}
+    GradientBoost for regression: find \(g_t = \hlb{h}\) by
+    \hlb{regression} with \hlo{\textbf{residuals}}.
+\end{moral}
+
+\subsection{Deciding Blending Weight as Optimization}
+
+After finding \(g_t = \hlb{h}\), the inner minimization is done. What remains
+is the step size:
+\[
+    \min_{\hlr{\eta}} \xcancel{\min_{\hlb{h}}} \frac{1}{N} \sum_{n=1}^N \err
+    \Bigl( \underbrace{\hlp{\sum_{\tau=1}^{t-1} \alpha_\tau
+    g_\tau(\bm{x}_n)}}_{\hlp{s_n}} + \hlr{\eta} \hlb{g_t(\bm{x}_n)},\, y_n
+    \Bigr) \quad \text{with } \err(s, y) = (s - y)^2 ,
+\]
+that is,
+\[
+    \min_{\hlr{\eta}} \frac{1}{N} \sum_{n=1}^N \bigl( \hlp{s_n} + \hlr{\eta}
+    \hlb{g_t(\bm{x}_n)} - y_n \bigr)^2 = \frac{1}{N} \sum_{n=1}^N \bigl(
+    \hlo{(y_n - \hlp{s_n})} - \hlr{\eta} \hlb{g_t(\bm{x}_n)} \bigr)^2 .
+\]
+--- \hlr{one-variable linear regression} on \(\{(\hlb{g_t}\text{-transformed
+input}, \hlo{\textbf{residual}})\}\).
+
+Read the right-hand side as linear regression with one weight \(\eta\) and no
+bias: the input of example \(n\) is the single number \(g_t(\bm{x}_n)\), and
+the target is the residual \(y_n - s_n\). It is the linear blending of
+\autoref{sec:linear-blending} with only the newest hypothesis as the
+transform.
+
+\begin{moral}
+    GradientBoost for regression: \(\alpha_t =\) optimal \(\hlr{\eta}\) by
+    \(\hlb{g_t}\)-transformed \hlr{linear regression}.
+\end{moral}
+
+\subsection{Putting Everything Together}
+
+\begin{algorithm}[H]
+    \caption{Gradient Boosted Decision Tree (GBDT)}\label{alg:gbdt}
+    \(\hlp{s_1} = \hlp{s_2} = \dots = \hlp{s_N} = 0\)\;
+    \For{\(t = 1, 2, \dots, T\)}{
+        obtain \(\hlb{g_t}\) by \(\mathcal{A}(\{(\bm{x}_n, \hlo{y_n -
+            \hlp{s_n}})\})\) where \(\mathcal{A}\) is a (squared-error)
+            regression algorithm\\
+            --- \green{\textbf{how about sampled and pruned C\&RT?}}\;
+        compute \(\hlr{\alpha_t} = \textsf{OneVarLinearRegression}(\{(
+            \hlb{g_t(\bm{x}_n)}, \hlo{y_n - \hlp{s_n}})\})\)\;
+        update \(\hlp{s_n} \gets \hlp{s_n} + \hlr{\alpha_t}
+            \hlb{g_t(\bm{x}_n)}\)\;
+    }
+    \Return \(G(\bm{x}) = \sum_{t=1}^T \hlr{\alpha_t} \hlb{g_t(\bm{x})}\)\;
+\end{algorithm}
+
+The variable \(s_n\) stores the current score \(\sum_{\tau < t} \alpha_\tau
+g_\tau(\bm{x}_n)\), so it starts at \(0\) and grows by one term per round.
+Each round fits a tree to what is still unexplained, then adds it with the
+best weight.
+
+Why \emph{sampled and pruned} C\&RT? For the same reason as in
+\autoref{sec:adaboost-dtree}. C\&RT handles regression with the squared
+impurity and constant leaves (\autoref{sec:cart-heuristics}). Fully grown on
+all distinct \(\bm{x}_n\), it would fit the residuals exactly in the first
+round. Then \(\alpha_1 = 1\), every residual becomes \(0\), and later rounds
+have nothing to learn: one tree, no aggregation. Sampling and pruning keep
+each tree weak.
+
+\begin{moral}
+    \hlb{G}\hlr{B}\green{D}\hlo{T}: `regression sibling' of AdaBoost-DTree
+    --- \hlo{\textbf{popular in practice}}.
+\end{moral}
+
+\Needspace{12\baselineskip}
+\begin{exercise}[Fun Time]
+    Which of the following is the optimal \(\eta\) for
+    \[
+        \min_\eta \frac{1}{N} \sum_{n=1}^N \bigl( (y_n - s_n) - \eta
+        g_t(\bm{x}_n) \bigr)^2 ?
+    \]
+    \begin{enumerate}[(1)]
+        \item \(\bigl( \sum_{n=1}^N g_t(\bm{x}_n)(y_n - s_n) \bigr) \cdot
+            \bigl( \sum_{n=1}^N g_t^2(\bm{x}_n) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N g_t(\bm{x}_n)(y_n - s_n) \bigr) \mathbin{/}
+            \bigl( \sum_{n=1}^N g_t^2(\bm{x}_n) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N g_t(\bm{x}_n)(y_n - s_n) \bigr) +
+            \bigl( \sum_{n=1}^N g_t^2(\bm{x}_n) \bigr)\);
+        \item \(\bigl( \sum_{n=1}^N g_t(\bm{x}_n)(y_n - s_n) \bigr) -
+            \bigl( \sum_{n=1}^N g_t^2(\bm{x}_n) \bigr)\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). Derived within Lecture 9 of ML Foundations, \hlo{\textbf{remember?
+    :-)}}
+\end{proof}
+
+The objective has only one variable \(\eta\), so ordinary one-variable
+calculus solves it. Shorten the notation to \(r_n = y_n - s_n\) (the
+residual) and \(g_n = g_t(\bm{x}_n)\).
+\begin{enumerate}
+    \item \textbf{Expand the square.} \((r_n - \eta g_n)^2 = r_n^2 - 2\eta
+        g_n r_n + \eta^2 g_n^2\), so
+        \[
+            E(\eta) = \frac{1}{N} \sum_{n=1}^N (r_n - \eta g_n)^2 =
+            \frac{1}{N} \Bigl( \sum_{n=1}^N r_n^2 - 2\eta \sum_{n=1}^N g_n
+            r_n + \eta^2 \sum_{n=1}^N g_n^2 \Bigr) .
+        \]
+        This is a quadratic \(a\eta^2 + b\eta + c\) with \(a = \frac{1}{N}
+        \sum_n g_n^2 > 0\) (unless every \(g_n = 0\)), an upward parabola. Its
+        minimum is where the derivative vanishes.
+    \item \textbf{Differentiate and set to zero.}
+        \[
+            E'(\eta) = \frac{1}{N} \Bigl( -2 \sum_{n=1}^N g_n r_n + 2\eta
+            \sum_{n=1}^N g_n^2 \Bigr) = 0
+            \iff \eta \sum_{n=1}^N g_n^2 = \sum_{n=1}^N g_n r_n .
+        \]
+    \item \textbf{Solve.}
+        \[
+            \eta = \frac{\sum_{n=1}^N g_n r_n}{\sum_{n=1}^N g_n^2} =
+            \frac{\sum_{n=1}^N g_t(\bm{x}_n)(y_n - s_n)}{\sum_{n=1}^N
+            g_t^2(\bm{x}_n)} ,
+        \]
+        which is choice (2). (Equivalently, the vertex \(-b/(2a)\) of the
+        parabola.)
+\end{enumerate}
+
+This is the one-column case of the normal equation \(\bm{w} =
+(\mathrm{X}^\top \mathrm{X})^{-1} \mathrm{X}^\top \bm{y}\) of Lecture 9
+(\autoref{sec:linreg-algo}): with \(\mathrm{X} = (g_1, \dots, g_N)^\top\) and
+\(\bm{y} = (r_1, \dots, r_N)^\top\), \(\mathrm{X}^\top \mathrm{X} = \sum_n
+g_n^2\) and \(\mathrm{X}^\top \bm{y} = \sum_n g_n r_n\) are just numbers.
+
+\section{Summary of Aggregation Models}\label{sec:agg-summary}
+
+\source{slides p.20--24}
+
+GBDT is the last aggregation model of this part of the course. Here are all
+of them on one map.
+
+\subsection{Map of Blending Models}
+
+Blending: aggregate \hlr{after getting} \hlb{\textbf{diverse}} \(\hlb{g_t}\)
+(\autoref{sec:uniform-blending}, \autoref{sec:linear-blending}).
+
+\begin{center}
+    \begin{tikzpicture}
+        \aggblock{(0,0)}{deckgreen}{uniform}{simple\\
+            voting/averaging of \(\hlb{g_t}\)}
+        \aggblock{(3.85,0)}{deckolive}{non-uniform}{linear model on\\
+            \(\hlb{g_t}\)\hlb{-transformed} inputs}
+        \aggblock{(7.7,0)}{deckred}{conditional}{nonlinear model on\\
+            \(\hlb{g_t}\)\hlb{-transformed} inputs}
+    \end{tikzpicture}
+\end{center}
+
+\begin{moral}
+    \green{uniform for `stability'};\\
+    non-uniform/conditional \hlo{\textbf{carefully}} for `complexity'.
+\end{moral}
+
+Uniform blending only averages, so it reduces variance and adds no
+complexity. Linear and conditional blending learn a second model on top of the
+\(g_t\), and a model with more freedom can overfit, so they need care (for
+instance, they should be trained on validation data, as in
+\autoref{sec:linear-blending}).
+
+\subsection{Map of Aggregation-Learning Models}
+
+Learning: aggregate \hlr{as well as getting} \hlb{\textbf{diverse}}
+\(\hlb{g_t}\).
+
+\begin{center}
+    \begin{tikzpicture}
+        \aggblock{(0,0)}{deckgreen}{Bagging}{diverse \(\hlb{g_t}\) by\\
+            \hlb{bootstrapping};\\ \hlr{uniform vote}\\ by \hlr{nothing :-)}}
+        \aggblock{(3.85,0)}{deckolive}{AdaBoost}{diverse \(\hlb{g_t}\)\\
+            by \hlb{reweighting};\\ \hlr{linear vote}\\ by \hlr{steepest
+            search}}
+        \aggblock{(7.7,0)}{deckred}{Decision Tree}{diverse \(\hlb{g_t}\)\\
+            by \hlb{data splitting};\\ \hlr{conditional vote}\\ by
+            \hlr{branching}}
+        \aggblock{(3.85,-2.9)}{deckolive}{GradientBoost}{diverse
+            \(\hlb{g_t}\)\\ by \hlb{residual fitting};\\ \hlr{linear vote}\\
+            by \hlr{steepest search}}
+    \end{tikzpicture}
+\end{center}
+
+Each block answers two questions: where the diversity of the \(g_t\) comes
+from, and how the vote is computed. Bagging's uniform vote needs no
+computation at all, hence `by nothing'. AdaBoost and GradientBoost both find
+\(\alpha_t\) by the steepest step of \autoref{sec:adaboost-opt}; they differ
+only in what each new \(g_t\) is trained on. GradientBoost sits under
+AdaBoost because it is the same idea with a general error.
+
+\begin{moral}
+    \hlo{\textbf{Boosting-like algorithms}} most popular.
+\end{moral}
+
+\subsection{Map of Aggregation of Aggregation Models}
+
+A model in one block can use a model of another block as its base algorithm.
+Three such combinations have appeared.
+
+\begin{center}
+    \begin{tikzpicture}
+        \aggblock{(0,0)}{deckgreen}{Bagging}{}
+        \aggblock{(3.85,0)}{deckolive}{AdaBoost}{}
+        \aggblock{(7.7,0)}{deckred}{Decision Tree}{}
+        \aggblock{(0,-0.9)}{deckgreen}{Random Forest}{randomized bagging\\
+            \(+\) `strong' DTree}
+        \aggblock{(3.85,-0.9)}{deckolive}{AdaBoost-DTree}{AdaBoost\\
+            \(+\) `weak' DTree}
+        \aggblock{(3.85,-2.6)}{deckolive}{GradientBoost}{}
+        \aggblock{(3.85,-3.5)}{deckolive}{GBDT}{GradientBoost\\
+            \(+\) `weak' DTree}
+    \end{tikzpicture}
+\end{center}
+
+The words `strong' and `weak' are the point of this map. Bagging reduces
+variance, so it wants base trees with low bias and high variance: fully-grown
+ones. Boosting adds trees that each fix a little, so it wants trees that
+cannot fit everything at once: pruned, sampled ones.
+
+\begin{moral}
+    \hlo{\textbf{All three}} frequently used in practice.
+\end{moral}
+
+\subsection{Specialty of Aggregation Models}
+
+The two pictures of \autoref{sec:agg-motivation} return, now with an answer
+to the `(?)' left there.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \centering
+        \aggStumpPanel[3.4]\\[6pt]
+        \raggedright
+        \textcolor{deckred}{\textbf{cure underfitting}}
+        \begin{itemize}
+            \item \(G(\bm{x})\) `strong';
+            \item aggregation \(\Longrightarrow\) \hlo{\textbf{feature
+                transform}}.
+        \end{itemize}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+        \centering
+        \aggPLAPanel[3.4]\\[6pt]
+        \raggedright
+        \textcolor{deckgreen}{\textbf{cure overfitting}}
+        \begin{itemize}
+            \item \(G(\bm{x})\) `moderate';
+            \item aggregation \(\Longrightarrow\) \hlo{\textbf{regularization}}.
+        \end{itemize}
+    \end{minipage}
+\end{center}
+
+On the left, three weak stumps vote into a staircase that no single stump can
+draw. Each \(g_t\) underfits, and the vote adds the power they lack, as a
+feature transform would. This is the boosting side: AdaBoost-Stump and GBDT
+build a strong \(G\) out of weak trees. On the right, many perceptrons that
+each fit the data vote into one line in the middle of the bundle. Each
+\(g_t\) could be anywhere among the separating lines, and the vote picks a
+moderate, large-margin-like one, as regularization would. This is the
+bagging side: the random forest tames fully-grown trees.
+
+\begin{moral}
+    Proper aggregation (a.k.a.\ `\vocab{ensemble}') \(\Longrightarrow\)
+    \hlo{\textbf{better performance}}.
+\end{moral}
+
+`Proper' means matching the aggregation to the problem: aggregate weak models
+when they underfit, and average strong models when they overfit.
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    Which of the following aggregation model learns diverse \(g_t\) by
+    reweighting and calculates linear vote by steepest search?
+    \begin{enumerate}[(1)]
+        \item AdaBoost;
+        \item Random Forest;
+        \item Decision Tree;
+        \item Linear Blending.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). Congratulations on being an \hlo{expert} in aggregation models!
+    \hlo{:-)}
+\end{proof}
+
+The question is the AdaBoost block of the aggregation-learning map, word for
+word. Linear blending also has a linear vote, but it gets the \(g_t\) before
+blending rather than by reweighting.
+
+\Needspace{16\baselineskip}
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Adaptive Boosted Decision Tree] \hlo{\textbf{sampling and pruning
+        for `weak' trees}}.
+    \item[Optimization View of AdaBoost] \hlo{\textbf{functional gradient
+        descent on exponential error}}.
+    \item[Gradient Boosting] \hlo{\textbf{iterative steepest residual
+        fitting}}.
+    \item[Summary of Aggregation Models] \hlo{\textbf{some cure
+        underfitting; some cure overfitting}}.
+\end{description}
+
+The aggregation models treat each hypothesis \(g_t\) as a feature: the
+voting score \(\sum_t \alpha_t g_t(\bm{x})\) is a linear model on the
+features \(g_t(\bm{x})\). The third part of the course looks for features
+that are not hypotheses learned one at a time, but hidden ones extracted from
+the data. \hlo{\textbf{Next: extract features other than hypotheses.}}

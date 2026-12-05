@@ -2159,6 +2159,10 @@
 	coordinates {(-3,4) (1,0) (3,0)};}
 \newcommand{\errplotSCE}{\addplot[orange!90!black, thick, domain=-3:3,
 	samples=80] {ln(1 + exp(-x))/ln(2)};}
+% the exponential error exp(-ys) of AdaBoost (ML lec_26), violet as in the
+% deck; cut where it leaves the frame at err = 6, i.e. ys = -ln 6.
+\newcommand{\errplotExp}{\addplot[violet, thick, domain=-1.7918:3,
+	samples=80] {exp(-x)};}
 
 % ── Aggregation pictures (Blending and Bagging chapter on) ─────────────────
 %   aggweak — a thin grey line: the boundary of one hypothesis g_t
@@ -2234,6 +2238,27 @@
 			(0.739,0.602), (0.826,0.733), (0.870,0.798), (0.961,0.689)}
 			{\node[dpos] at \p {};}
 	\end{tikzpicture}}
+% Titled blocks of the deck's aggregation maps (ML lec_26, 211_handout.pdf
+% p.20--22): a coloured title bar over a pale body, as beamer draws them.
+%   \aggblock[width]{(x,y)}{colour}{title}{body} --- (x,y) is the top-left
+%   corner; the body may be empty (a bare title bar).
+%   deckgreen / deckolive / deckred --- the three title-bar colours, used for
+%   uniform / non-uniform (linear) / conditional aggregation.
+\definecolor{deckgreen}{HTML}{008C66}
+\definecolor{deckolive}{HTML}{9C8F45}
+\definecolor{deckred}{HTML}{C00000}
+\tikzset{
+	aggblockhead/.style={fill=#1, text=white, font=\small\sffamily,
+		anchor=north west, inner sep=3pt, minimum height=5mm,
+		rounded corners=2pt, align=left},
+	aggblockbody/.style={fill=#1!10, font=\small, anchor=north west,
+		inner sep=3pt, align=left},
+}
+\newcommand{\aggblock}[5][3.4cm]{%
+	\node[aggblockhead=#3, text width=#1] (aggbhead) at #2 {#4};
+	\if\relax\detokenize{#5}\relax\else
+		\node[aggblockbody=#3, text width=#1] at (aggbhead.south west) {#5};
+	\fi}
 % \blendpipeline: the `Blending in Practice' flow of the NTU KDDCup 2011
 % solution (207_handout.pdf p.19, a raster there): single models are trained
 % on the data set, blended on the validation set, the two outputs blended
@@ -2517,6 +2542,532 @@
 	\adaO{0.132}{0.474}{0.100}
 	\adaO{0.579}{0.136}{0.100}
 	\adaO{0.506}{0.113}{0.100}}
+
+% Decision trees (Ch.24).  The deck draws a tree with grey diamonds for the
+% internal nodes (question in bold red), lavender discs for the leaves, and
+% orange arrows labelled by the branch condition:
+%   dtnode — internal node (a branching criterion b(x))
+%   dtleaf — leaf (a constant base hypothesis g_t)
+%   dtedge — branch arrow; dtlab — its small label
+% \moocTree[scale] is the deck's `watching MOOC lectures' tree (slides 3--4).
+\tikzset{
+	dtnode/.style={diamond, aspect=2, draw=black!60, top color=black!8,
+		bottom color=black!25, inner sep=1pt, font=\scriptsize\bfseries,
+		text=red, align=center},
+	dtleaf/.style={circle, fill=blue!18, minimum size=6.5mm, inner sep=0pt,
+		font=\small},
+	dtedge/.style={-{Stealth[length=5pt]}, draw=hlorange, thick},
+	dtlab/.style={font=\tiny, fill=white, inner sep=1pt},
+	dtinner/.style={diamond, aspect=2, draw=black!60, fill=black!18,
+		minimum width=8mm, minimum height=4.5mm, inner sep=0pt},
+	dtmerged/.style={dtleaf, draw=hlorange, very thick, font=\scriptsize},
+}
+% \pruneStep: one step of pruning by `one-leaf removed' (Ch.24).  Left, a
+% tree G^(i-1) with five leaves; right, the only two trees with one leaf
+% fewer, obtained by merging a pair of sibling leaves into one leaf at their
+% parent (dtinner = internal node, dtmerged = the merged leaf).  Leaf 3 has
+% a sub-tree as its sibling, so it cannot be removed on its own.
+\newcommand{\pruneTreeBase}[2]{% #1 = left part (A), #2 = right-lower part (C)
+	\node[dtinner] (r) at (0,0) {};
+	\node[dtinner] (b) at (1.1,-1) {};
+	\node[dtleaf] (l3) at (0.55,-2) {3};
+	\draw[dtedge] (r) -- (b);
+	\draw[dtedge] (b) -- (l3);
+	#1#2}
+\newcommand{\pruneStep}{%
+	\begin{tikzpicture}[yscale=0.72, baseline=(current bounding box.center)]
+		\begin{scope}
+			\pruneTreeBase{%
+				\node[dtinner] (a) at (-1.1,-1) {};
+				\node[dtleaf] at (-1.6,-2) (l1) {1};
+				\node[dtleaf] at (-0.6,-2) (l2) {2};
+				\draw[dtedge] (r) -- (a); \draw[dtedge] (a) -- (l1);
+				\draw[dtedge] (a) -- (l2);}{%
+				\node[dtinner] (c) at (1.65,-2) {};
+				\node[dtleaf] at (1.15,-3) (l4) {4};
+				\node[dtleaf] at (2.15,-3) (l5) {5};
+				\draw[dtedge] (b) -- (c); \draw[dtedge] (c) -- (l4);
+				\draw[dtedge] (c) -- (l5);}
+			\node[font=\small] at (0.25,-3.65) {\(G^{(i-1)}\): 5 leaves};
+		\end{scope}
+		\draw[-{Stealth[length=6pt]}, thick] (2.8,-1.5) -- (3.6,-1.5);
+		\begin{scope}[xshift=5.4cm]
+			\pruneTreeBase{%
+				\node[dtmerged] (a) at (-1.1,-1) {1+2};
+				\draw[dtedge] (r) -- (a);}{%
+				\node[dtinner] (c) at (1.65,-2) {};
+				\node[dtleaf] at (1.15,-3) (l4) {4};
+				\node[dtleaf] at (2.15,-3) (l5) {5};
+				\draw[dtedge] (b) -- (c); \draw[dtedge] (c) -- (l4);
+				\draw[dtedge] (c) -- (l5);}
+			\node[font=\small] at (0.25,-3.65) {merge 1, 2: 4 leaves};
+		\end{scope}
+		\node[font=\small] at (8.15,-1.5) {or};
+		\begin{scope}[xshift=10.6cm]
+			\pruneTreeBase{%
+				\node[dtinner] (a) at (-1.1,-1) {};
+				\node[dtleaf] at (-1.6,-2) (l1) {1};
+				\node[dtleaf] at (-0.6,-2) (l2) {2};
+				\draw[dtedge] (r) -- (a); \draw[dtedge] (a) -- (l1);
+				\draw[dtedge] (a) -- (l2);}{%
+				\node[dtmerged] (c) at (1.65,-2) {4+5};
+				\draw[dtedge] (b) -- (c);}
+			\node[font=\small] at (0.25,-3.65) {merge 4, 5: 4 leaves};
+		\end{scope}
+	\end{tikzpicture}}
+\newcommand{\moocTree}[1][1]{%
+	\begin{tikzpicture}[scale=#1, transform shape,
+		baseline=(current bounding box.center)]
+		\node[dtnode] (q) at (0,0) {quitting\\time?};
+		\node[dtnode] (d) at (-2.6,-1.4) {has a\\date?};
+		\node[dtleaf] (m) at (0,-1.4) {Y};
+		\node[dtnode] (l) at (2.3,-1.4) {deadline?};
+		\node[dtleaf] (d1) at (-3.3,-2.8) {N};
+		\node[dtleaf] (d2) at (-1.9,-2.8) {Y};
+		\node[dtleaf] (l1) at (0.9,-2.8) {N};
+		\node[dtleaf] (l2) at (2.3,-2.8) {Y};
+		\node[dtleaf] (l3) at (3.7,-2.8) {N};
+		\draw[dtedge] (q) -- node[dtlab, pos=0.45, above left] {\(<18{:}30\)} (d);
+		\draw[dtedge] (q) -- node[dtlab, pos=0.5] {between} (m);
+		\draw[dtedge] (q) -- node[dtlab, pos=0.45, above right] {\(>21{:}30\)} (l);
+		\draw[dtedge] (d) -- node[dtlab, pos=0.5, left] {true} (d1);
+		\draw[dtedge] (d) -- node[dtlab, pos=0.5, right] {false} (d2);
+		\draw[dtedge] (l) -- node[dtlab, pos=0.45, above left] {\(>2\) days} (l1);
+		\draw[dtedge] (l) -- node[dtlab, pos=0.5] {between} (l2);
+		\draw[dtedge] (l) -- node[dtlab, pos=0.45, above right] {\(<-2\) days} (l3);
+	\end{tikzpicture}}
+
+% C&RT on the deck's `simple data set' (209 slide 18), the same ten examples
+% as \adaStump* above.  C&RT with the Gini index and {1,2}-output stumps
+% (thresholds at midpoints) was run on them in a throwaway script; every
+% branch is the unique minimiser of sum_c |D_c| * Gini(D_c), and the result
+% reproduces the deck's frames:
+%   root   (5 o, 5 x): x1 <= 0.188   5.000 -> 3.750   left: 2 o, leaf +1
+%   right  (3 o, 5 x): x1 <= 0.496   3.750 -> 2.400   left: 3 x, leaf -1
+%   right  (3 o, 2 x): x1 <= 0.592   2.400 -> 1.333   left: 2 o, leaf +1
+%   right  (1 o, 2 x): x2 <= 0.462   1.333 -> 0       below: 2 x, above: 1 o
+% \cartPanel[scale]{label}{stage}: stage 0 the data; 1--4 the four branches
+% (cartsplit, grey) in the order they are learned; 5--9 the five leaves
+% filled in the order the recursion returns them (top-right first); 10 the
+% finished G with its decision boundary in black.
+\tikzset{
+	cartsplit/.style={draw=black!28, line width=1.4pt},
+}
+\newcommand{\cartStage}[1]{%
+	\fill[adainit] (0,0) rectangle (1,1);
+	\ifnum#1>4 \fill[poshalf] (0.592,0.462) rectangle (1,1);\fi
+	\ifnum#1>5 \fill[neghalf] (0.592,0) rectangle (1,0.462);\fi
+	\ifnum#1>6 \fill[poshalf] (0.496,0) rectangle (0.592,1);\fi
+	\ifnum#1>7 \fill[neghalf] (0.188,0) rectangle (0.496,1);\fi
+	\ifnum#1>8 \fill[poshalf] (0,0) rectangle (0.188,1);\fi
+	\ifnum#1>0 \draw[cartsplit] (0.188,0) -- (0.188,1);\fi
+	\ifnum#1>1 \draw[cartsplit] (0.496,0) -- (0.496,1);\fi
+	\ifnum#1>2 \draw[cartsplit] (0.592,0) -- (0.592,1);\fi
+	\ifnum#1>3 \draw[cartsplit] (0.592,0.462) -- (1,0.462);\fi
+	\ifnum#1>9 \draw[adaG] (0.188,0) -- (0.188,1) (0.496,0) -- (0.496,1)
+		(0.592,0) -- (0.592,0.462) -- (1,0.462);\fi
+	\adaX{0.485}{0.728}{0.100}
+	\adaX{0.604}{0.389}{0.100}
+	\adaX{0.307}{0.348}{0.100}
+	\adaX{0.244}{0.152}{0.100}
+	\adaX{0.915}{0.077}{0.100}
+	\adaO{0.767}{0.535}{0.100}
+	\adaO{0.085}{0.435}{0.100}
+	\adaO{0.132}{0.474}{0.100}
+	\adaO{0.579}{0.136}{0.100}
+	\adaO{0.506}{0.113}{0.100}}
+\newcommand{\cartPanel}[3][2.6]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{\cartStage{#3}}
+		\node[font=\scriptsize, anchor=north] at (0.5,-0.02) {#2};
+	\end{tikzpicture}}
+
+% Random forest on the deck's `simple data set' (210 slide 17), the same ten
+% examples as \adaStump* and \cartStage above.  Bagging with N' = N/2 = 5 and
+% fully-grown random-combination C&RT (Gini; at every node one random unit
+% direction p, the best threshold on p^T x at a midpoint) was run for
+% T = 1000 trees in a throwaway script (python rf.py, seed 3, d' = 1).
+%   \rfCartFull      one random-combination C&RT tree on all ten examples
+%   \rfTree<t>       the tree g_t; each example is sized by how many times
+%                    the bootstrap drew it (a dot: not drawn, i.e. OOB)
+%   \rfVote<t>       G = vote of the first t trees, shaded on a 100x100 grid
+%                    and contoured by marching squares (a tie is broken by
+%                    the first t-1 trees)
+% for t = 1, 100, 200, ..., 1000.  E_in(G) = 1/10 at t = 1 and 0 from t = 100.
+% \rfPanel[scale]{macro name}{label} draws one of them.
+\newcommand{\rfPanel}[3][2.2]{%
+	\begin{tikzpicture}[scale=#1, baseline=(current bounding box.center)]
+		\aggframe{\csname #2\endcsname}
+		\node[font=\scriptsize, anchor=north] at (0.5,-0.02) {#3};
+	\end{tikzpicture}}
+\newcommand{\rfCartFull}{%
+	\fill[poshalf] (0.316,0) -- (0.382,0) -- (1,0.179) -- (1,0.856) -- cycle (0,0) -- (0.135,0) -- (0.304,1) -- (0,1) -- cycle;
+	\fill[neghalf] (0.382,0) -- (1,0) -- (1,0.179) -- cycle (0.135,0) -- (0.316,0) -- (1,0.856) -- (1,1) -- (0.304,1) -- cycle;
+	\draw[adaG] (0.385,0.001) -- (0.997,0.178) (1,0.856) -- (0.316,0) (0.136,0.005) -- (0.304,1);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree1\endcsname{%
+	\fill[poshalf] (0,0) -- (0.885,0) -- (0.621,0.204) -- (0,0.027) -- cycle (0.59,1) -- (0,1) -- (0,0.163) -- cycle;
+	\fill[neghalf] (0.885,0) -- (1,0) -- (1,0.312) -- (0.621,0.204) -- cycle (1,0.312) -- (1,1) -- (0.59,1) -- (0,0.163) -- (0,0.027) -- cycle;
+	\draw[adaG] (0.885,0) -- (0.621,0.204) (0.621,0.204) -- (0.003,0.028) (0,0.163) -- (0.59,1);
+	\adaX{0.485}{0.728}{0.1}
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote1\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0,0) rectangle (0.88,0.01) (0,0.01) rectangle (0.87,0.02) (0,0.02) rectangle (0.85,0.03) (0.03,0.03) rectangle (0.84,0.04) (0.06,0.04) rectangle (0.83,0.05) (0.1,0.05) rectangle (0.81,0.06) (0.13,0.06) rectangle (0.8,0.07) (0.17,0.07) rectangle (0.79,0.08) (0.2,0.08) rectangle (0.77,0.09) (0.24,0.09) rectangle (0.76,0.1) (0.27,0.1) rectangle (0.75,0.11) (0.31,0.11) rectangle (0.74,0.12) (0.34,0.12) rectangle (0.72,0.13) (0.38,0.13) rectangle (0.71,0.14) (0.42,0.14) rectangle (0.7,0.15) (0.45,0.15) rectangle (0.68,0.16) (0.49,0.16) rectangle (0.67,0.17) (0,0.17) rectangle (0.01,0.18) (0.52,0.17) rectangle (0.66,0.18) (0.56,0.18) rectangle (0.64,0.19) (0,0.18) rectangle (0.02,0.2) (0.59,0.19) rectangle (0.63,0.2) (0,0.2) rectangle (0.03,0.21) (0,0.21) rectangle (0.04,0.23) (0,0.23) rectangle (0.05,0.24) (0,0.24) rectangle (0.06,0.26) (0,0.26) rectangle (0.07,0.27) (0,0.27) rectangle (0.08,0.28) (0,0.28) rectangle (0.09,0.3) (0,0.3) rectangle (0.1,0.31) (0,0.31) rectangle (0.11,0.33) (0,0.33) rectangle (0.12,0.34) (0,0.34) rectangle (0.13,0.35) (0,0.35) rectangle (0.14,0.37) (0,0.37) rectangle (0.15,0.38) (0,0.38) rectangle (0.16,0.4) (0,0.4) rectangle (0.17,0.41) (0,0.41) rectangle (0.18,0.43) (0,0.43) rectangle (0.19,0.44) (0,0.44) rectangle (0.2,0.45) (0,0.45) rectangle (0.21,0.47) (0,0.47) rectangle (0.22,0.48) (0,0.48) rectangle (0.23,0.5) (0,0.5) rectangle (0.24,0.51) (0,0.51) rectangle (0.25,0.53) (0,0.53) rectangle (0.26,0.54) (0,0.54) rectangle (0.27,0.55) (0,0.55) rectangle (0.28,0.57) (0,0.57) rectangle (0.29,0.58) (0,0.58) rectangle (0.3,0.6) (0,0.6) rectangle (0.31,0.61) (0,0.61) rectangle (0.32,0.62) (0,0.62) rectangle (0.33,0.64) (0,0.64) rectangle (0.34,0.65) (0,0.65) rectangle (0.35,0.67) (0,0.67) rectangle (0.36,0.68) (0,0.68) rectangle (0.37,0.7) (0,0.7) rectangle (0.38,0.71) (0,0.71) rectangle (0.39,0.72) (0,0.72) rectangle (0.4,0.74) (0,0.74) rectangle (0.41,0.75) (0,0.75) rectangle (0.42,0.77) (0,0.77) rectangle (0.43,0.78) (0,0.78) rectangle (0.44,0.79) (0,0.79) rectangle (0.45,0.81) (0,0.81) rectangle (0.46,0.82) (0,0.82) rectangle (0.47,0.84) (0,0.84) rectangle (0.48,0.85) (0,0.85) rectangle (0.49,0.87) (0,0.87) rectangle (0.5,0.88) (0,0.88) rectangle (0.51,0.89) (0,0.89) rectangle (0.52,0.91) (0,0.91) rectangle (0.53,0.92) (0,0.92) rectangle (0.54,0.94) (0,0.94) rectangle (0.55,0.95) (0,0.95) rectangle (0.56,0.97) (0,0.97) rectangle (0.57,0.98) (0,0.98) rectangle (0.58,0.99) (0,0.99) rectangle (0.59,1);
+	\draw[adaG, line join=round] (0.885,0) -- (0.87,0.015) -- (0.86,0.015) -- (0.82,0.055) -- (0.81,0.055) -- (0.78,0.085) -- (0.77,0.085) -- (0.74,0.115) -- (0.73,0.115) -- (0.69,0.155) -- (0.68,0.155) -- (0.65,0.185) -- (0.64,0.185) -- (0.62,0.205) -- (0.61,0.205) -- (0.6,0.195) -- (0.58,0.195) -- (0.57,0.185) -- (0.54,0.185) -- (0.53,0.175) -- (0.51,0.175) -- (0.5,0.165) -- (0.47,0.165) -- (0.46,0.155) -- (0.44,0.155) -- (0.43,0.145) -- (0.4,0.145) -- (0.39,0.135) -- (0.37,0.135) -- (0.36,0.125) -- (0.33,0.125) -- (0.32,0.115) -- (0.3,0.115) -- (0.29,0.105) -- (0.26,0.105) -- (0.25,0.095) -- (0.23,0.095) -- (0.22,0.085) -- (0.19,0.085) -- (0.18,0.075) -- (0.16,0.075) -- (0.15,0.065) -- (0.12,0.065) -- (0.11,0.055) -- (0.09,0.055) -- (0.08,0.045) -- (0.05,0.045) -- (0.04,0.035) -- (0.02,0.035) -- (0.01,0.025) -- (0,0.025) (0.585,1) -- (0.585,0.99) -- (0.565,0.97) -- (0.565,0.96) -- (0.545,0.94) -- (0.545,0.93) -- (0.515,0.9) -- (0.515,0.89) -- (0.495,0.87) -- (0.495,0.86) -- (0.465,0.83) -- (0.465,0.82) -- (0.445,0.8) -- (0.445,0.79) -- (0.425,0.77) -- (0.425,0.76) -- (0.395,0.73) -- (0.395,0.72) -- (0.375,0.7) -- (0.375,0.69) -- (0.355,0.67) -- (0.355,0.66) -- (0.325,0.63) -- (0.325,0.62) -- (0.305,0.6) -- (0.305,0.59) -- (0.275,0.56) -- (0.275,0.55) -- (0.255,0.53) -- (0.255,0.52) -- (0.235,0.5) -- (0.235,0.49) -- (0.205,0.46) -- (0.205,0.45) -- (0.185,0.43) -- (0.185,0.42) -- (0.155,0.39) -- (0.155,0.38) -- (0.135,0.36) -- (0.135,0.35) -- (0.115,0.33) -- (0.115,0.32) -- (0.085,0.29) -- (0.085,0.28) -- (0.065,0.26) -- (0.065,0.25) -- (0.045,0.23) -- (0.045,0.22) -- (0.015,0.19) -- (0.015,0.18) -- (0,0.165);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree100\endcsname{%
+	\fill[poshalf] (0.249,0) -- (0.695,0) -- (0.785,0.563) -- cycle (0.712,1) -- (0,1) -- (0,0.067) -- cycle;
+	\fill[neghalf] (0.695,0) -- (1,0) -- (1,1) -- (0.854,1) -- cycle (0,0) -- (0.249,0) -- (0.785,0.563) -- (0.854,1) -- (0.712,1) -- (0,0.067) -- cycle;
+	\draw[adaG] (0.696,0.003) -- (0.785,0.563) (0.785,0.563) -- (0.249,0) (0,0.067) -- (0.712,1);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\adaO{0.132}{0.474}{0.1}
+	\fill[blue!80!black] (0.579,0.136) circle (0.009);
+	\adaO{0.506}{0.113}{0.2}}
+\expandafter\def\csname rfVote100\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.14,0) rectangle (0.15,0.01) (0.16,0) rectangle (0.84,0.01) (0,0) rectangle (0.11,0.02) (0.17,0.01) rectangle (0.83,0.02) (0.16,0.02) rectangle (0.17,0.03) (0,0.02) rectangle (0.15,0.04) (0.18,0.02) rectangle (0.81,0.04) (0.19,0.04) rectangle (0.8,0.05) (0.14,0.04) rectangle (0.15,0.05) (0,0.04) rectangle (0.11,0.06) (0.2,0.05) rectangle (0.79,0.06) (0.04,0.06) rectangle (0.11,0.07) (0.21,0.06) rectangle (0.78,0.07) (0.07,0.07) rectangle (0.12,0.08) (0.22,0.07) rectangle (0.77,0.08) (0.25,0.08) rectangle (0.76,0.09) (0.08,0.08) rectangle (0.11,0.09) (0,0.09) rectangle (0.01,0.1) (0.09,0.09) rectangle (0.11,0.1) (0.25,0.09) rectangle (0.74,0.1) (0.27,0.1) rectangle (0.75,0.11) (0.28,0.11) rectangle (0.74,0.12) (0.29,0.12) rectangle (0.74,0.13) (0.36,0.13) rectangle (0.73,0.14) (0,0.14) rectangle (0.01,0.16) (0.37,0.14) rectangle (0.73,0.16) (0.36,0.16) rectangle (0.73,0.17) (0,0.16) rectangle (0.02,0.18) (0.36,0.17) rectangle (0.69,0.18) (0.7,0.17) rectangle (0.71,0.18) (0,0.18) rectangle (0.03,0.19) (0.36,0.18) rectangle (0.7,0.19) (0,0.19) rectangle (0.02,0.2) (0.36,0.19) rectangle (0.71,0.2) (0.37,0.2) rectangle (0.71,0.21) (0,0.2) rectangle (0.03,0.21) (0.72,0.2) rectangle (0.73,0.21) (0.76,0.2) rectangle (0.77,0.21) (0.39,0.21) rectangle (0.77,0.22) (0,0.21) rectangle (0.04,0.23) (0.4,0.22) rectangle (0.78,0.23) (0.65,0.23) rectangle (0.76,0.24) (0.41,0.23) rectangle (0.64,0.24) (0,0.23) rectangle (0.05,0.24) (0.41,0.24) rectangle (0.63,0.25) (0.65,0.24) rectangle (0.73,0.25) (0,0.24) rectangle (0.06,0.25) (0,0.25) rectangle (0.07,0.26) (0.45,0.25) rectangle (0.63,0.26) (0.65,0.25) rectangle (0.76,0.26) (0,0.26) rectangle (0.08,0.27) (0.46,0.26) rectangle (0.59,0.27) (0.65,0.26) rectangle (0.79,0.27) (0.57,0.27) rectangle (0.58,0.28) (0,0.27) rectangle (0.09,0.28) (0.65,0.27) rectangle (0.74,0.28) (0.77,0.27) rectangle (0.8,0.28) (0.45,0.27) rectangle (0.56,0.28) (0.79,0.28) rectangle (0.8,0.29) (0.65,0.28) rectangle (0.71,0.29) (0.46,0.28) rectangle (0.54,0.29) (0,0.28) rectangle (0.1,0.29) (0,0.29) rectangle (0.13,0.3) (0.46,0.29) rectangle (0.47,0.3) (0.48,0.29) rectangle (0.53,0.3) (0.66,0.29) rectangle (0.7,0.31) (0.46,0.3) rectangle (0.52,0.31) (0,0.3) rectangle (0.14,0.31) (0.16,0.3) rectangle (0.17,0.31) (0.75,0.3) rectangle (0.82,0.32) (0.83,0.31) rectangle (0.84,0.32) (0.47,0.31) rectangle (0.51,0.32) (0,0.31) rectangle (0.17,0.32) (0.66,0.31) rectangle (0.67,0.33) (0.74,0.32) rectangle (0.84,0.33) (0.49,0.32) rectangle (0.5,0.33) (0,0.32) rectangle (0.19,0.34) (0.75,0.33) rectangle (0.83,0.34) (0.77,0.34) rectangle (0.84,0.36) (0,0.34) rectangle (0.2,0.37) (0.76,0.36) rectangle (0.85,0.37) (0,0.37) rectangle (0.21,0.38) (0.72,0.37) rectangle (0.82,0.38) (0.84,0.37) rectangle (0.85,0.38) (0.73,0.38) rectangle (0.83,0.39) (0,0.38) rectangle (0.2,0.39) (0.73,0.39) rectangle (0.84,0.4) (0.89,0.39) rectangle (0.9,0.4) (0,0.39) rectangle (0.21,0.41) (0.75,0.4) rectangle (0.82,0.41) (0.9,0.4) rectangle (0.91,0.41) (0.86,0.4) rectangle (0.87,0.41) (0.76,0.41) rectangle (0.81,0.42) (0,0.41) rectangle (0.22,0.42) (0.83,0.41) rectangle (0.87,0.42) (0,0.42) rectangle (0.23,0.43) (0.78,0.42) rectangle (0.88,0.43) (0,0.43) rectangle (0.24,0.44) (0.79,0.43) rectangle (0.88,0.44) (0.83,0.44) rectangle (0.88,0.45) (0,0.44) rectangle (0.25,0.45) (0.84,0.45) rectangle (0.88,0.46) (0,0.45) rectangle (0.26,0.47) (0.86,0.46) rectangle (0.88,0.47) (0.76,0.46) rectangle (0.85,0.47) (0.67,0.46) rectangle (0.75,0.47) (0,0.47) rectangle (0.27,0.48) (0.65,0.47) rectangle (0.96,0.48) (0.66,0.48) rectangle (0.96,0.49) (0,0.48) rectangle (0.28,0.5) (0.67,0.49) rectangle (0.97,0.5) (0.68,0.5) rectangle (0.97,0.51) (0.69,0.51) rectangle (0.99,0.52) (0,0.5) rectangle (0.29,0.54) (0,0.54) rectangle (0.3,0.56) (0.7,0.52) rectangle (1,0.57) (0,0.56) rectangle (0.31,0.57) (0,0.57) rectangle (0.3,0.59) (0,0.59) rectangle (0.31,0.6) (0,0.6) rectangle (0.3,0.61) (0.71,0.57) rectangle (1,0.62) (0,0.61) rectangle (0.27,0.62) (0.77,0.62) rectangle (1,0.63) (0,0.62) rectangle (0.28,0.64) (0.78,0.63) rectangle (1,0.64) (0,0.64) rectangle (0.27,0.65) (0.8,0.64) rectangle (1,0.65) (0.83,0.65) rectangle (1,0.66) (0,0.65) rectangle (0.25,0.67) (0.85,0.66) rectangle (1,0.68) (0.86,0.68) rectangle (1,0.69) (0.87,0.69) rectangle (1,0.7) (0.88,0.7) rectangle (1,0.71) (0.89,0.71) rectangle (1,0.72) (0,0.67) rectangle (0.24,0.73) (0.9,0.72) rectangle (1,0.73) (0,0.73) rectangle (0.23,0.74) (0.91,0.73) rectangle (1,0.74) (0.92,0.74) rectangle (1,0.76) (0.93,0.76) rectangle (1,0.77) (0,0.74) rectangle (0.22,0.78) (0.94,0.77) rectangle (1,0.78) (0.95,0.78) rectangle (1,0.79) (0.96,0.79) rectangle (1,0.8) (0.97,0.8) rectangle (1,0.81) (0.98,0.81) rectangle (1,0.82) (0,0.78) rectangle (0.23,0.83) (0.99,0.82) rectangle (1,0.83) (0,0.83) rectangle (0.22,0.88) (0,0.88) rectangle (0.23,0.93) (0.38,0.92) rectangle (0.39,0.96) (0,0.93) rectangle (0.24,0.96) (0.25,0.95) rectangle (0.26,0.96) (0.38,0.96) rectangle (0.4,0.98) (0,0.96) rectangle (0.25,0.98) (0.26,0.97) rectangle (0.27,0.98) (0,0.98) rectangle (0.27,0.99) (0.38,0.98) rectangle (0.39,1) (0,0.99) rectangle (0.26,1);
+	\draw[adaG, line join=round] (0.102,0) -- (0.12,0.018) -- (0.13,0.018) -- (0.152,0.04) -- (0.13,0.041) -- (0.12,0.032) -- (0.112,0.04) -- (0.111,0.07) -- (0.102,0.08) -- (0.111,0.09) -- (0.11,0.102) -- (0.1,0.092) -- (0.09,0.092) -- (0.06,0.065) -- (0.02,0.062) -- (0.01,0.052) -- (0,0.052) (0,0.098) -- (0.008,0.09) -- (0,0.082) (0.268,1) -- (0.268,0.98) -- (0.26,0.972) -- (0.25,0.982) -- (0.248,0.98) -- (0.258,0.97) -- (0.258,0.96) -- (0.25,0.952) -- (0.24,0.962) -- (0.238,0.95) -- (0.228,0.94) -- (0.229,0.74) -- (0.24,0.728) -- (0.248,0.71) -- (0.248,0.7) -- (0.238,0.69) -- (0.239,0.68) -- (0.248,0.66) -- (0.248,0.65) -- (0.27,0.645) -- (0.278,0.64) -- (0.278,0.62) -- (0.288,0.61) -- (0.3,0.605) -- (0.309,0.59) -- (0.308,0.56) -- (0.299,0.55) -- (0.299,0.54) -- (0.288,0.52) -- (0.283,0.49) -- (0.265,0.47) -- (0.265,0.46) -- (0.26,0.451) -- (0.22,0.418) -- (0.214,0.4) -- (0.2,0.39) -- (0.207,0.37) -- (0.205,0.36) -- (0.198,0.35) -- (0.195,0.33) -- (0.19,0.323) -- (0.178,0.32) -- (0.16,0.302) -- (0.15,0.311) -- (0.13,0.294) -- (0.099,0.28) -- (0.07,0.255) -- (0.047,0.23) -- (0.045,0.22) -- (0.019,0.19) -- (0.025,0.18) -- (0.018,0.17) -- (0.015,0.15) -- (0,0.132) (0.03,0.185) -- (0.022,0.19) -- (0.03,0.198) -- (0.038,0.19) -- (0.03,0.185) (0.138,0) -- (0.142,0) (0.155,0) -- (0.178,0.02) -- (0.168,0.03) -- (0.17,0.032) -- (0.18,0.031) -- (0.22,0.071) -- (0.23,0.072) -- (0.259,0.1) -- (0.28,0.111) -- (0.29,0.121) -- (0.31,0.131) -- (0.32,0.122) -- (0.34,0.125) -- (0.368,0.14) -- (0.365,0.17) -- (0.359,0.18) -- (0.359,0.19) -- (0.37,0.205) -- (0.38,0.205) -- (0.39,0.215) -- (0.4,0.215) -- (0.41,0.242) -- (0.418,0.25) -- (0.43,0.251) -- (0.44,0.244) -- (0.455,0.25) -- (0.449,0.26) -- (0.459,0.27) -- (0.457,0.3) -- (0.47,0.312) -- (0.48,0.312) -- (0.49,0.323) -- (0.5,0.322) -- (0.51,0.315) -- (0.52,0.301) -- (0.549,0.28) -- (0.559,0.26) -- (0.57,0.275) -- (0.58,0.279) -- (0.59,0.268) -- (0.6,0.265) -- (0.61,0.268) -- (0.628,0.26) -- (0.628,0.25) -- (0.64,0.239) -- (0.642,0.25) -- (0.651,0.26) -- (0.652,0.31) -- (0.67,0.328) -- (0.678,0.32) -- (0.68,0.309) -- (0.71,0.308) -- (0.718,0.3) -- (0.708,0.29) -- (0.72,0.288) -- (0.74,0.271) -- (0.76,0.271) -- (0.77,0.282) -- (0.79,0.285) -- (0.802,0.28) -- (0.79,0.269) -- (0.77,0.267) -- (0.761,0.26) -- (0.762,0.25) -- (0.752,0.24) -- (0.76,0.222) -- (0.77,0.222) -- (0.77,0.218) -- (0.76,0.208) -- (0.73,0.209) -- (0.72,0.205) -- (0.715,0.2) -- (0.715,0.19) -- (0.71,0.182) -- (0.698,0.17) -- (0.702,0.17) -- (0.71,0.178) -- (0.72,0.178) -- (0.731,0.16) -- (0.733,0.13) -- (0.741,0.12) -- (0.744,0.1) -- (0.75,0.091) -- (0.77,0.072) -- (0.78,0.052) -- (0.79,0.051) -- (0.82,0.017) -- (0.83,0.015) -- (0.84,0.005) -- (0.852,0) (0.26,0.942) -- (0.252,0.95) -- (0.26,0.958) -- (0.265,0.95) -- (0.26,0.942) (0.398,1) -- (0.395,0.98) -- (0.398,0.95) -- (0.39,0.942) -- (0.382,0.95) -- (0.382,1) (0.64,0.272) -- (0.635,0.28) -- (0.64,0.285) -- (0.648,0.28) -- (0.64,0.272) (1,0.528) -- (0.992,0.52) -- (0.992,0.51) -- (0.98,0.508) -- (0.962,0.49) -- (0.961,0.48) -- (0.952,0.47) -- (0.91,0.469) -- (0.89,0.465) -- (0.882,0.46) -- (0.872,0.45) -- (0.875,0.42) -- (0.86,0.408) -- (0.85,0.408) -- (0.84,0.418) -- (0.82,0.418) -- (0.812,0.41) -- (0.83,0.392) -- (0.85,0.392) -- (0.852,0.38) -- (0.842,0.37) -- (0.842,0.36) -- (0.832,0.35) -- (0.835,0.34) -- (0.832,0.32) -- (0.82,0.318) -- (0.812,0.31) -- (0.81,0.298) -- (0.758,0.3) -- (0.758,0.31) -- (0.732,0.33) -- (0.74,0.338) -- (0.75,0.335) -- (0.76,0.342) -- (0.77,0.342) -- (0.778,0.35) -- (0.76,0.368) -- (0.73,0.372) -- (0.722,0.39) -- (0.74,0.408) -- (0.75,0.409) -- (0.76,0.419) -- (0.77,0.415) -- (0.78,0.421) -- (0.798,0.44) -- (0.82,0.441) -- (0.83,0.452) -- (0.84,0.452) -- (0.848,0.46) -- (0.84,0.465) -- (0.82,0.469) -- (0.79,0.469) -- (0.76,0.462) -- (0.75,0.465) -- (0.7,0.463) -- (0.67,0.468) -- (0.658,0.48) -- (0.67,0.482) -- (0.68,0.502) -- (0.69,0.511) -- (0.694,0.52) -- (0.699,0.54) -- (0.705,0.55) -- (0.71,0.602) -- (0.72,0.612) -- (0.74,0.615) -- (0.75,0.621) -- (0.77,0.623) -- (0.78,0.631) -- (0.79,0.632) -- (0.81,0.651) -- (0.83,0.652) -- (0.843,0.66) -- (0.855,0.68) -- (0.928,0.75) -- (0.928,0.76) -- (1,0.832) (0.83,0.372) -- (0.822,0.38) -- (0.83,0.388) -- (0.84,0.388) -- (0.848,0.38) -- (0.84,0.372) -- (0.83,0.372) (0.89,0.399) -- (0.888,0.4) -- (0.89,0.402) -- (0.902,0.4) -- (0.89,0.399);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree200\endcsname{%
+	\fill[poshalf] (0.327,0) -- (0.524,0) -- (1,0.227) -- (1,1) -- (0.912,1) -- cycle;
+	\fill[neghalf] (0,0) -- (0.327,0) -- (0.912,1) -- (0,1) -- cycle (0.524,0) -- (1,0) -- (1,0.227) -- cycle;
+	\draw[adaG] (0.526,0.001) -- (0.998,0.226) (0.909,0.995) -- (0.327,0);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\adaX{0.307}{0.348}{0.2}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.1}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote200\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.25,0) rectangle (0.84,0.01) (0.16,0) rectangle (0.17,0.01) (0,0) rectangle (0.11,0.01) (0.12,0) rectangle (0.15,0.01) (0,0.01) rectangle (0.13,0.02) (0.26,0.01) rectangle (0.82,0.02) (0.27,0.02) rectangle (0.81,0.03) (0,0.02) rectangle (0.15,0.04) (0.28,0.03) rectangle (0.81,0.04) (0.29,0.04) rectangle (0.79,0.05) (0,0.04) rectangle (0.11,0.05) (0.14,0.04) rectangle (0.16,0.05) (0.3,0.05) rectangle (0.79,0.06) (0.32,0.06) rectangle (0.78,0.07) (0,0.05) rectangle (0.1,0.08) (0.32,0.07) rectangle (0.77,0.08) (0,0.08) rectangle (0.07,0.09) (0.33,0.08) rectangle (0.76,0.09) (0.34,0.09) rectangle (0.75,0.1) (0.07,0.09) rectangle (0.08,0.1) (0,0.09) rectangle (0.06,0.1) (0.35,0.1) rectangle (0.75,0.11) (0,0.1) rectangle (0.08,0.11) (0.36,0.11) rectangle (0.75,0.12) (0,0.11) rectangle (0.09,0.12) (0,0.12) rectangle (0.04,0.13) (0.37,0.12) rectangle (0.74,0.13) (0.38,0.13) rectangle (0.74,0.14) (0,0.13) rectangle (0.05,0.14) (0.4,0.14) rectangle (0.73,0.15) (0,0.14) rectangle (0.06,0.15) (0.39,0.15) rectangle (0.73,0.16) (0,0.15) rectangle (0.07,0.16) (0.4,0.16) rectangle (0.73,0.17) (0,0.16) rectangle (0.05,0.18) (0,0.18) rectangle (0.04,0.19) (0.4,0.17) rectangle (0.72,0.2) (0,0.19) rectangle (0.06,0.2) (0,0.2) rectangle (0.05,0.21) (0.41,0.2) rectangle (0.73,0.21) (0.76,0.2) rectangle (0.77,0.22) (0.41,0.21) rectangle (0.74,0.22) (0,0.21) rectangle (0.06,0.23) (0.41,0.22) rectangle (0.75,0.23) (0.76,0.22) rectangle (0.78,0.23) (0.44,0.23) rectangle (0.73,0.24) (0,0.23) rectangle (0.07,0.24) (0,0.24) rectangle (0.08,0.25) (0.65,0.24) rectangle (0.73,0.25) (0.45,0.24) rectangle (0.64,0.25) (0.48,0.25) rectangle (0.55,0.26) (0.56,0.25) rectangle (0.74,0.26) (0,0.25) rectangle (0.09,0.27) (0.72,0.26) rectangle (0.73,0.27) (0.49,0.26) rectangle (0.55,0.27) (0.65,0.26) rectangle (0.69,0.27) (0.78,0.26) rectangle (0.8,0.27) (0.56,0.26) rectangle (0.59,0.27) (0,0.27) rectangle (0.1,0.28) (0.71,0.27) rectangle (0.73,0.28) (0.53,0.27) rectangle (0.54,0.28) (0.77,0.27) rectangle (0.8,0.28) (0.66,0.27) rectangle (0.69,0.28) (0,0.28) rectangle (0.12,0.29) (0.79,0.28) rectangle (0.8,0.29) (0.67,0.29) rectangle (0.68,0.3) (0,0.29) rectangle (0.17,0.31) (0.81,0.3) rectangle (0.82,0.31) (0.83,0.31) rectangle (0.84,0.32) (0.79,0.31) rectangle (0.82,0.32) (0,0.31) rectangle (0.19,0.33) (0.8,0.32) rectangle (0.86,0.34) (0,0.33) rectangle (0.2,0.35) (0.79,0.34) rectangle (0.87,0.35) (0.79,0.35) rectangle (0.89,0.36) (0.78,0.36) rectangle (0.89,0.37) (0.78,0.37) rectangle (0.9,0.38) (0.92,0.38) rectangle (0.93,0.39) (0.77,0.38) rectangle (0.91,0.39) (0,0.35) rectangle (0.21,0.4) (0.76,0.39) rectangle (0.94,0.4) (0.75,0.4) rectangle (0.98,0.41) (0,0.4) rectangle (0.22,0.42) (0.74,0.41) rectangle (0.98,0.42) (0,0.42) rectangle (0.23,0.43) (0.73,0.42) rectangle (0.99,0.43) (0,0.43) rectangle (0.25,0.44) (0.73,0.43) rectangle (1,0.44) (0.72,0.44) rectangle (1,0.45) (0,0.44) rectangle (0.26,0.45) (0,0.45) rectangle (0.27,0.46) (0.71,0.45) rectangle (1,0.46) (0.68,0.46) rectangle (1,0.47) (0,0.46) rectangle (0.26,0.49) (0,0.49) rectangle (0.28,0.5) (0.67,0.47) rectangle (1,0.51) (0.66,0.51) rectangle (1,0.52) (0.67,0.52) rectangle (1,0.53) (0,0.5) rectangle (0.27,0.55) (0,0.55) rectangle (0.28,0.57) (0.68,0.53) rectangle (1,0.59) (0,0.57) rectangle (0.29,0.59) (0,0.59) rectangle (0.3,0.6) (0.7,0.59) rectangle (1,0.6) (0,0.6) rectangle (0.29,0.61) (0.69,0.6) rectangle (1,0.62) (0,0.61) rectangle (0.27,0.62) (0.71,0.62) rectangle (1,0.63) (0,0.62) rectangle (0.26,0.64) (0.27,0.62) rectangle (0.28,0.64) (0.72,0.63) rectangle (1,0.64) (0,0.64) rectangle (0.27,0.65) (0.74,0.64) rectangle (1,0.65) (0,0.65) rectangle (0.26,0.66) (0,0.66) rectangle (0.27,0.67) (0.75,0.65) rectangle (1,0.68) (0,0.67) rectangle (0.26,0.68) (0.77,0.68) rectangle (1,0.69) (0,0.68) rectangle (0.25,0.7) (0.78,0.69) rectangle (1,0.7) (0,0.7) rectangle (0.24,0.71) (0.25,0.7) rectangle (0.26,0.71) (0.79,0.7) rectangle (1,0.72) (0,0.71) rectangle (0.25,0.72) (0,0.72) rectangle (0.24,0.73) (0.8,0.72) rectangle (1,0.73) (0.81,0.73) rectangle (1,0.74) (0,0.73) rectangle (0.25,0.76) (0.82,0.74) rectangle (1,0.76) (0.83,0.76) rectangle (1,0.77) (0,0.76) rectangle (0.23,0.78) (0.24,0.76) rectangle (0.25,0.78) (0.84,0.77) rectangle (1,0.79) (0.85,0.79) rectangle (1,0.8) (0.86,0.8) rectangle (1,0.82) (0.87,0.82) rectangle (1,0.83) (0.88,0.83) rectangle (1,0.84) (0.89,0.84) rectangle (1,0.85) (0.9,0.85) rectangle (1,0.86) (0.91,0.86) rectangle (1,0.87) (0,0.78) rectangle (0.24,0.88) (0.92,0.87) rectangle (1,0.88) (0.93,0.88) rectangle (1,0.9) (0,0.88) rectangle (0.23,0.91) (0.96,0.9) rectangle (1,0.91) (0.97,0.91) rectangle (1,0.92) (0.99,0.92) rectangle (1,0.93) (0,0.91) rectangle (0.24,0.95) (0,0.95) rectangle (0.26,0.96) (0,0.96) rectangle (0.25,0.97) (0,0.97) rectangle (0.27,0.99) (0,0.99) rectangle (0.26,1);
+	\draw[adaG, line join=round] (0.145,0) -- (0.142,0.02) -- (0.15,0.028) -- (0.153,0.04) -- (0.15,0.045) -- (0.13,0.041) -- (0.12,0.031) -- (0.1,0.042) -- (0.095,0.06) -- (0.101,0.07) -- (0.1,0.082) -- (0.08,0.081) -- (0.071,0.09) -- (0.082,0.1) -- (0.08,0.112) -- (0.05,0.115) -- (0.042,0.12) -- (0.042,0.13) -- (0.071,0.16) -- (0.06,0.162) -- (0.05,0.172) -- (0.04,0.172) -- (0.037,0.18) -- (0.05,0.195) -- (0.071,0.2) -- (0.06,0.201) -- (0.051,0.21) -- (0.055,0.22) -- (0.082,0.25) -- (0.083,0.26) -- (0.09,0.267) -- (0.1,0.275) -- (0.133,0.29) -- (0.171,0.3) -- (0.177,0.31) -- (0.198,0.33) -- (0.2,0.348) -- (0.211,0.37) -- (0.202,0.39) -- (0.215,0.4) -- (0.22,0.415) -- (0.241,0.43) -- (0.261,0.45) -- (0.264,0.46) -- (0.255,0.48) -- (0.255,0.49) -- (0.26,0.495) -- (0.27,0.495) -- (0.281,0.5) -- (0.271,0.51) -- (0.271,0.52) -- (0.267,0.53) -- (0.268,0.54) -- (0.278,0.56) -- (0.288,0.57) -- (0.297,0.59) -- (0.293,0.6) -- (0.272,0.62) -- (0.272,0.63) -- (0.282,0.64) -- (0.265,0.65) -- (0.263,0.67) -- (0.247,0.7) -- (0.251,0.71) -- (0.242,0.73) -- (0.242,0.79) -- (0.232,0.8) -- (0.235,0.81) -- (0.232,0.84) -- (0.235,0.86) -- (0.241,0.87) -- (0.232,0.89) -- (0.232,0.92) -- (0.241,0.93) -- (0.241,0.94) -- (0.235,0.95) -- (0.24,0.958) -- (0.251,0.96) -- (0.252,0.97) -- (0.261,0.98) -- (0.261,1) (0.12,0.002) -- (0.112,0.01) -- (0.12,0.015) -- (0.128,0.01) -- (0.12,0.002) (0.158,0) -- (0.162,0) (0.248,0) -- (0.258,0.01) -- (0.259,0.02) -- (0.27,0.023) -- (0.277,0.03) -- (0.28,0.042) -- (0.29,0.043) -- (0.309,0.06) -- (0.343,0.1) -- (0.37,0.121) -- (0.374,0.13) -- (0.389,0.14) -- (0.397,0.15) -- (0.401,0.19) -- (0.41,0.221) -- (0.46,0.244) -- (0.484,0.26) -- (0.49,0.269) -- (0.51,0.278) -- (0.53,0.275) -- (0.56,0.258) -- (0.57,0.267) -- (0.58,0.269) -- (0.6,0.259) -- (0.61,0.264) -- (0.63,0.263) -- (0.64,0.258) -- (0.65,0.263) -- (0.66,0.279) -- (0.672,0.28) -- (0.68,0.288) -- (0.69,0.277) -- (0.73,0.273) -- (0.739,0.26) -- (0.738,0.25) -- (0.729,0.24) -- (0.74,0.233) -- (0.758,0.23) -- (0.74,0.212) -- (0.73,0.211) -- (0.727,0.2) -- (0.728,0.17) -- (0.735,0.16) -- (0.739,0.13) -- (0.749,0.12) -- (0.748,0.1) -- (0.75,0.093) -- (0.801,0.04) -- (0.82,0.013) -- (0.83,0.015) -- (0.84,0.005) -- (0.852,0) (0.26,0.618) -- (0.257,0.63) -- (0.26,0.638) -- (0.268,0.63) -- (0.268,0.62) -- (0.26,0.618) (1,0.431) -- (0.98,0.412) -- (0.978,0.4) -- (0.97,0.395) -- (0.96,0.392) -- (0.95,0.401) -- (0.93,0.385) -- (0.91,0.381) -- (0.899,0.37) -- (0.898,0.36) -- (0.88,0.342) -- (0.87,0.341) -- (0.865,0.33) -- (0.85,0.321) -- (0.84,0.306) -- (0.83,0.311) -- (0.81,0.312) -- (0.792,0.33) -- (0.793,0.34) -- (0.785,0.35) -- (0.781,0.37) -- (0.733,0.42) -- (0.73,0.432) -- (0.715,0.45) -- (0.673,0.47) -- (0.672,0.49) -- (0.663,0.52) -- (0.672,0.53) -- (0.675,0.56) -- (0.682,0.57) -- (0.682,0.59) -- (0.691,0.6) -- (0.688,0.62) -- (0.721,0.63) -- (0.722,0.64) -- (0.741,0.65) -- (0.742,0.66) -- (0.75,0.668) -- (0.76,0.688) -- (0.77,0.689) -- (0.78,0.695) -- (0.787,0.71) -- (0.821,0.75) -- (0.821,0.76) -- (0.841,0.78) -- (0.842,0.79) -- (0.861,0.81) -- (0.862,0.82) -- (0.872,0.83) -- (0.88,0.833) -- (0.925,0.88) -- (0.937,0.9) -- (0.94,0.903) -- (0.95,0.898) -- (0.98,0.925) -- (0.99,0.925) -- (1,0.935) (0.77,0.205) -- (0.762,0.21) -- (0.762,0.22) -- (0.77,0.228) -- (0.778,0.21) -- (0.77,0.205) (0.77,0.272) -- (0.767,0.28) -- (0.77,0.285) -- (0.79,0.287) -- (0.808,0.28) -- (0.79,0.265) -- (0.78,0.262) -- (0.77,0.272) (0.77,0.312) -- (0.762,0.32) -- (0.77,0.325) -- (0.78,0.328) -- (0.788,0.32) -- (0.78,0.312) -- (0.77,0.312);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree300\endcsname{%
+	\fill[poshalf] (0.523,0) -- (1,0) -- (1,1) -- (0.785,1) -- cycle;
+	\fill[neghalf] (0,0) -- (0.523,0) -- (0.785,1) -- (0,1) -- cycle;
+	\draw[adaG] (0.784,0.995) -- (0.523,0);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\adaX{0.604}{0.389}{0.3}
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\fill[red!85!black] (0.244,0.152) circle (0.009);
+	\fill[red!85!black] (0.915,0.077) circle (0.009);
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.2}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote300\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0,0) rectangle (0.09,0.01) (0.32,0) rectangle (0.8,0.01) (0,0.01) rectangle (0.1,0.02) (0.32,0.01) rectangle (0.79,0.03) (0.12,0.02) rectangle (0.13,0.03) (0,0.02) rectangle (0.11,0.03) (0.31,0.03) rectangle (0.78,0.04) (0,0.03) rectangle (0.09,0.04) (0.31,0.04) rectangle (0.77,0.05) (0,0.04) rectangle (0.1,0.07) (0.32,0.05) rectangle (0.76,0.07) (0.09,0.07) rectangle (0.1,0.08) (0.33,0.07) rectangle (0.75,0.08) (0.02,0.07) rectangle (0.07,0.08) (0.04,0.08) rectangle (0.06,0.09) (0.34,0.08) rectangle (0.74,0.09) (0.35,0.09) rectangle (0.74,0.1) (0.36,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.74,0.13) (0.38,0.13) rectangle (0.74,0.14) (0,0.13) rectangle (0.01,0.15) (0.39,0.14) rectangle (0.74,0.15) (0.39,0.15) rectangle (0.73,0.16) (0,0.15) rectangle (0.02,0.17) (0.4,0.16) rectangle (0.73,0.17) (0,0.17) rectangle (0.03,0.18) (0.4,0.17) rectangle (0.72,0.19) (0,0.18) rectangle (0.04,0.19) (0,0.19) rectangle (0.07,0.2) (0.41,0.19) rectangle (0.72,0.2) (0,0.2) rectangle (0.08,0.21) (0.41,0.2) rectangle (0.73,0.22) (0,0.21) rectangle (0.09,0.23) (0.43,0.22) rectangle (0.73,0.23) (0.44,0.23) rectangle (0.72,0.24) (0,0.23) rectangle (0.1,0.25) (0.47,0.24) rectangle (0.7,0.25) (0,0.25) rectangle (0.13,0.26) (0.49,0.25) rectangle (0.55,0.26) (0.56,0.25) rectangle (0.64,0.26) (0.65,0.25) rectangle (0.69,0.26) (0,0.26) rectangle (0.12,0.27) (0.5,0.26) rectangle (0.52,0.27) (0.67,0.26) rectangle (0.68,0.27) (0,0.27) rectangle (0.13,0.28) (0,0.28) rectangle (0.15,0.29) (0,0.29) rectangle (0.17,0.31) (0.83,0.32) rectangle (0.84,0.33) (0,0.31) rectangle (0.19,0.34) (0.81,0.33) rectangle (0.86,0.35) (0.81,0.35) rectangle (0.88,0.36) (0,0.34) rectangle (0.2,0.37) (0.8,0.36) rectangle (0.88,0.38) (0,0.37) rectangle (0.21,0.38) (0,0.38) rectangle (0.2,0.39) (0.8,0.38) rectangle (0.87,0.39) (0.76,0.39) rectangle (0.87,0.4) (0.88,0.39) rectangle (0.91,0.4) (0,0.39) rectangle (0.21,0.4) (0.75,0.4) rectangle (0.92,0.41) (0,0.4) rectangle (0.22,0.42) (0.75,0.41) rectangle (0.94,0.42) (0,0.42) rectangle (0.23,0.43) (0.74,0.42) rectangle (0.95,0.43) (0.74,0.43) rectangle (0.97,0.44) (0,0.43) rectangle (0.25,0.45) (0.99,0.44) rectangle (1,0.45) (0.74,0.44) rectangle (0.98,0.45) (0.72,0.45) rectangle (1,0.46) (0.68,0.46) rectangle (1,0.47) (0,0.45) rectangle (0.26,0.49) (0,0.49) rectangle (0.28,0.5) (0.67,0.47) rectangle (1,0.51) (0.28,0.5) rectangle (0.29,0.51) (0,0.5) rectangle (0.27,0.52) (0.66,0.51) rectangle (1,0.52) (0.67,0.52) rectangle (1,0.53) (0,0.52) rectangle (0.28,0.53) (0,0.53) rectangle (0.29,0.54) (0.68,0.53) rectangle (1,0.56) (0,0.54) rectangle (0.28,0.56) (0,0.56) rectangle (0.29,0.59) (0.69,0.56) rectangle (1,0.59) (0,0.59) rectangle (0.3,0.6) (0,0.6) rectangle (0.29,0.61) (0.7,0.59) rectangle (1,0.62) (0,0.61) rectangle (0.28,0.62) (0.71,0.62) rectangle (1,0.63) (0,0.62) rectangle (0.29,0.65) (0.74,0.63) rectangle (1,0.65) (0.75,0.65) rectangle (1,0.67) (0,0.65) rectangle (0.28,0.67) (0.76,0.67) rectangle (1,0.68) (0.77,0.68) rectangle (1,0.69) (0.79,0.69) rectangle (1,0.71) (0,0.67) rectangle (0.27,0.72) (0.8,0.71) rectangle (1,0.72) (0.81,0.72) rectangle (1,0.73) (0.83,0.73) rectangle (1,0.74) (0.85,0.74) rectangle (1,0.76) (0.83,0.76) rectangle (0.84,0.77) (0,0.72) rectangle (0.26,0.78) (0.86,0.76) rectangle (1,0.78) (0.84,0.77) rectangle (0.85,0.78) (0.85,0.78) rectangle (1,0.79) (0.87,0.79) rectangle (1,0.8) (0,0.78) rectangle (0.25,0.81) (0.26,0.8) rectangle (0.27,0.81) (0.88,0.8) rectangle (1,0.81) (0,0.81) rectangle (0.27,0.82) (0.89,0.81) rectangle (1,0.83) (0.9,0.83) rectangle (1,0.85) (0.93,0.85) rectangle (1,0.86) (0.95,0.86) rectangle (1,0.87) (0.91,0.86) rectangle (0.92,0.87) (0.92,0.87) rectangle (0.93,0.88) (0.98,0.87) rectangle (1,0.88) (0,0.82) rectangle (0.26,0.89) (0.93,0.88) rectangle (0.95,0.89) (0.99,0.88) rectangle (1,0.9) (0,0.89) rectangle (0.25,0.9) (0.97,0.9) rectangle (0.98,0.91) (0,0.9) rectangle (0.26,0.93) (0.99,0.91) rectangle (1,0.93) (0,0.93) rectangle (0.25,0.94) (0,0.94) rectangle (0.26,0.96) (0,0.96) rectangle (0.27,0.99) (0,0.99) rectangle (0.26,1);
+	\draw[adaG, line join=round] (0.097,0) -- (0.095,0.01) -- (0.105,0.02) -- (0.105,0.03) -- (0.097,0.04) -- (0.096,0.05) -- (0.103,0.07) -- (0.1,0.075) -- (0.07,0.077) -- (0.06,0.072) -- (0.05,0.083) -- (0.04,0.083) -- (0.03,0.075) -- (0.01,0.071) -- (0,0.065) (0.265,1) -- (0.261,0.97) -- (0.255,0.96) -- (0.261,0.95) -- (0.261,0.94) -- (0.252,0.93) -- (0.252,0.92) -- (0.261,0.91) -- (0.261,0.9) -- (0.253,0.88) -- (0.262,0.85) -- (0.261,0.82) -- (0.255,0.81) -- (0.257,0.78) -- (0.262,0.77) -- (0.261,0.75) -- (0.258,0.74) -- (0.27,0.71) -- (0.272,0.67) -- (0.291,0.64) -- (0.285,0.63) -- (0.283,0.62) -- (0.285,0.61) -- (0.293,0.6) -- (0.297,0.59) -- (0.292,0.57) -- (0.28,0.559) -- (0.277,0.55) -- (0.282,0.54) -- (0.272,0.53) -- (0.272,0.51) -- (0.281,0.5) -- (0.27,0.495) -- (0.26,0.495) -- (0.255,0.49) -- (0.261,0.48) -- (0.26,0.457) -- (0.239,0.43) -- (0.22,0.414) -- (0.21,0.395) -- (0.203,0.39) -- (0.203,0.36) -- (0.195,0.33) -- (0.19,0.322) -- (0.177,0.31) -- (0.173,0.3) -- (0.152,0.29) -- (0.14,0.279) -- (0.13,0.278) -- (0.115,0.27) -- (0.107,0.25) -- (0.091,0.24) -- (0.095,0.23) -- (0.092,0.22) -- (0.07,0.198) -- (0.05,0.193) -- (0.031,0.18) -- (0.017,0.15) -- (0.021,0.14) -- (0.01,0.138) -- (0,0.125) (0.108,0) -- (0.122,0) (0.12,0.019) -- (0.122,0.02) -- (0.12,0.019) (0.25,0.895) -- (0.247,0.9) -- (0.25,0.908) -- (0.258,0.9) -- (0.25,0.895) (0.25,0.932) -- (0.247,0.94) -- (0.25,0.948) -- (0.258,0.94) -- (0.25,0.932) (0.313,0) -- (0.319,0.02) -- (0.309,0.03) -- (0.319,0.04) -- (0.315,0.05) -- (0.347,0.09) -- (0.349,0.1) -- (0.36,0.097) -- (0.365,0.11) -- (0.37,0.113) -- (0.375,0.13) -- (0.387,0.14) -- (0.394,0.15) -- (0.392,0.16) -- (0.403,0.18) -- (0.407,0.2) -- (0.418,0.22) -- (0.43,0.222) -- (0.45,0.236) -- (0.47,0.242) -- (0.5,0.265) -- (0.56,0.256) -- (0.57,0.261) -- (0.58,0.259) -- (0.59,0.262) -- (0.6,0.259) -- (0.61,0.261) -- (0.65,0.249) -- (0.66,0.269) -- (0.67,0.273) -- (0.68,0.269) -- (0.689,0.26) -- (0.69,0.249) -- (0.718,0.24) -- (0.729,0.23) -- (0.723,0.19) -- (0.726,0.17) -- (0.737,0.15) -- (0.736,0.14) -- (0.746,0.11) -- (0.735,0.09) -- (0.74,0.08) -- (0.75,0.079) -- (0.787,0.03) -- (0.79,0.019) -- (0.809,0) (1,0.445) -- (0.99,0.452) -- (0.978,0.45) -- (0.99,0.448) -- (0.995,0.44) -- (0.95,0.421) -- (0.93,0.402) -- (0.92,0.401) -- (0.89,0.385) -- (0.87,0.401) -- (0.868,0.39) -- (0.88,0.388) -- (0.885,0.38) -- (0.888,0.37) -- (0.885,0.36) -- (0.868,0.35) -- (0.86,0.335) -- (0.844,0.32) -- (0.84,0.309) -- (0.833,0.32) -- (0.813,0.33) -- (0.805,0.34) -- (0.81,0.35) -- (0.795,0.37) -- (0.8,0.38) -- (0.791,0.39) -- (0.77,0.392) -- (0.757,0.4) -- (0.745,0.42) -- (0.735,0.43) -- (0.735,0.44) -- (0.725,0.45) -- (0.67,0.47) -- (0.672,0.49) -- (0.667,0.52) -- (0.681,0.55) -- (0.681,0.56) -- (0.69,0.57) -- (0.685,0.58) -- (0.685,0.59) -- (0.695,0.61) -- (0.692,0.62) -- (0.71,0.622) -- (0.741,0.64) -- (0.76,0.679) -- (0.78,0.688) -- (0.79,0.705) -- (0.81,0.728) -- (0.82,0.728) -- (0.83,0.738) -- (0.841,0.74) -- (0.842,0.75) -- (0.852,0.76) -- (0.852,0.77) -- (0.85,0.772) -- (0.84,0.762) -- (0.837,0.77) -- (0.85,0.785) -- (0.86,0.788) -- (0.882,0.81) -- (0.882,0.82) -- (0.92,0.858) -- (0.94,0.858) -- (0.96,0.868) -- (0.97,0.878) -- (0.98,0.879) -- (0.982,0.89) -- (1,0.908) (0.92,0.861) -- (0.913,0.87) -- (0.92,0.877) -- (0.929,0.87) -- (0.92,0.861) (0.93,0.872) -- (0.925,0.88) -- (0.94,0.898) -- (0.948,0.89) -- (0.94,0.872) -- (0.93,0.872) (0.98,0.902) -- (0.975,0.91) -- (0.98,0.915) -- (0.988,0.91) -- (0.98,0.902) (1,0.922) -- (0.99,0.912) -- (0.985,0.92) -- (1,0.933);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree400\endcsname{%
+	\fill[poshalf] (0.285,0.09) -- (0.37,0.126) -- (0,0.691) -- (0,0.572) -- cycle (0.07,0) -- (1,0) -- (1,0.392) -- cycle;
+	\fill[neghalf] (0,0) -- (0.07,0) -- (0.285,0.09) -- (0,0.572) -- cycle (0.37,0.126) -- (1,0.392) -- (1,1) -- (0,1) -- (0,0.691) -- cycle;
+	\draw[adaG] (0.37,0.126) -- (0,0.691) (0.001,0.569) -- (0.283,0.093) (1,0.392) -- (0.372,0.127) (0.284,0.09) -- (0.07,0);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\fill[red!85!black] (0.915,0.077) circle (0.009);
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\adaO{0.085}{0.435}{0.1}
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.2}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote400\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.33,0) rectangle (0.8,0.01) (0.33,0.01) rectangle (0.79,0.02) (0.33,0.02) rectangle (0.78,0.03) (0.34,0.03) rectangle (0.78,0.04) (0.34,0.04) rectangle (0.77,0.05) (0.35,0.05) rectangle (0.76,0.06) (0.35,0.06) rectangle (0.75,0.07) (0.35,0.07) rectangle (0.74,0.08) (0.36,0.08) rectangle (0.74,0.09) (0.36,0.09) rectangle (0.73,0.1) (0.37,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.74,0.12) (0.38,0.12) rectangle (0.74,0.14) (0.4,0.14) rectangle (0.73,0.16) (0.4,0.16) rectangle (0.72,0.17) (0.41,0.17) rectangle (0.72,0.19) (0,0.19) rectangle (0.02,0.2) (0.41,0.19) rectangle (0.71,0.21) (0,0.2) rectangle (0.03,0.21) (0.42,0.21) rectangle (0.7,0.22) (0.71,0.21) rectangle (0.72,0.22) (0.43,0.22) rectangle (0.71,0.23) (0,0.21) rectangle (0.05,0.24) (0.44,0.23) rectangle (0.46,0.24) (0.47,0.23) rectangle (0.7,0.24) (0,0.24) rectangle (0.07,0.25) (0.48,0.24) rectangle (0.64,0.25) (0.59,0.25) rectangle (0.6,0.26) (0.49,0.25) rectangle (0.52,0.26) (0,0.25) rectangle (0.08,0.26) (0.62,0.25) rectangle (0.63,0.26) (0,0.26) rectangle (0.09,0.27) (0,0.27) rectangle (0.1,0.28) (0,0.28) rectangle (0.12,0.29) (0,0.29) rectangle (0.16,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.32) rectangle (0.84,0.33) (0.82,0.33) rectangle (0.85,0.35) (0,0.32) rectangle (0.19,0.36) (0.81,0.35) rectangle (0.85,0.36) (0.8,0.36) rectangle (0.85,0.37) (0.8,0.37) rectangle (0.86,0.38) (0,0.36) rectangle (0.2,0.39) (0.8,0.38) rectangle (0.87,0.39) (0.79,0.39) rectangle (0.87,0.4) (0,0.39) rectangle (0.21,0.4) (0.77,0.4) rectangle (0.9,0.41) (0,0.4) rectangle (0.22,0.42) (0.76,0.41) rectangle (0.91,0.42) (0,0.42) rectangle (0.23,0.43) (0.75,0.42) rectangle (0.93,0.43) (0.74,0.43) rectangle (0.95,0.44) (0,0.43) rectangle (0.25,0.45) (0.73,0.44) rectangle (0.96,0.45) (0.72,0.45) rectangle (0.96,0.46) (0.68,0.46) rectangle (0.99,0.47) (0,0.45) rectangle (0.27,0.49) (0.68,0.47) rectangle (1,0.49) (0.67,0.49) rectangle (1,0.5) (0,0.49) rectangle (0.28,0.5) (0,0.5) rectangle (0.27,0.52) (0,0.52) rectangle (0.28,0.53) (0.68,0.5) rectangle (1,0.55) (0,0.53) rectangle (0.27,0.55) (0.69,0.55) rectangle (1,0.56) (0,0.55) rectangle (0.28,0.57) (0.68,0.56) rectangle (1,0.58) (0,0.57) rectangle (0.29,0.59) (0.69,0.58) rectangle (1,0.6) (0,0.59) rectangle (0.28,0.6) (0.68,0.6) rectangle (1,0.61) (0,0.6) rectangle (0.27,0.61) (0,0.61) rectangle (0.26,0.62) (0.69,0.61) rectangle (1,0.62) (0,0.62) rectangle (0.25,0.63) (0.71,0.62) rectangle (1,0.63) (0.73,0.63) rectangle (1,0.64) (0,0.63) rectangle (0.24,0.65) (0.74,0.64) rectangle (1,0.65) (0,0.65) rectangle (0.23,0.66) (0.75,0.65) rectangle (1,0.67) (0.76,0.67) rectangle (1,0.68) (0,0.66) rectangle (0.24,0.69) (0.78,0.68) rectangle (1,0.69) (0.79,0.69) rectangle (1,0.7) (0.8,0.7) rectangle (1,0.71) (0,0.69) rectangle (0.23,0.72) (0.82,0.71) rectangle (1,0.72) (0.81,0.72) rectangle (0.82,0.73) (0.83,0.72) rectangle (1,0.74) (0.85,0.74) rectangle (1,0.75) (0.86,0.75) rectangle (1,0.76) (0.87,0.76) rectangle (1,0.77) (0.88,0.77) rectangle (1,0.78) (0,0.72) rectangle (0.22,0.79) (0.89,0.78) rectangle (1,0.79) (0.88,0.79) rectangle (0.89,0.8) (0,0.79) rectangle (0.21,0.8) (0.9,0.79) rectangle (1,0.8) (0.89,0.8) rectangle (1,0.81) (0,0.8) rectangle (0.2,0.81) (0.94,0.81) rectangle (1,0.82) (0.91,0.81) rectangle (0.93,0.82) (0.92,0.82) rectangle (0.93,0.83) (0.96,0.82) rectangle (1,0.83) (0.93,0.83) rectangle (0.94,0.84) (0.97,0.83) rectangle (1,0.85) (0.98,0.85) rectangle (1,0.86) (0.99,0.86) rectangle (1,0.87) (0,0.81) rectangle (0.21,0.89) (0,0.89) rectangle (0.2,0.92) (0,0.92) rectangle (0.19,0.94) (0.2,0.93) rectangle (0.21,0.94) (0,0.94) rectangle (0.21,0.97) (0,0.97) rectangle (0.2,0.98) (0,0.98) rectangle (0.19,1) (0.2,0.98) rectangle (0.21,1);
+	\draw[adaG, line join=round] (0.215,1) -- (0.21,0.988) -- (0.2,0.988) -- (0.192,0.98) -- (0.201,0.97) -- (0.201,0.94) -- (0.192,0.93) -- (0.192,0.91) -- (0.201,0.9) -- (0.203,0.81) -- (0.212,0.79) -- (0.227,0.7) -- (0.241,0.67) -- (0.232,0.66) -- (0.231,0.65) -- (0.238,0.64) -- (0.238,0.63) -- (0.265,0.61) -- (0.28,0.59) -- (0.291,0.59) -- (0.286,0.57) -- (0.274,0.55) -- (0.275,0.54) -- (0.271,0.53) -- (0.271,0.51) -- (0.28,0.5) -- (0.271,0.49) -- (0.26,0.453) -- (0.23,0.426) -- (0.21,0.397) -- (0.199,0.39) -- (0.2,0.375) -- (0.193,0.35) -- (0.19,0.327) -- (0.17,0.313) -- (0.165,0.3) -- (0.16,0.297) -- (0.13,0.291) -- (0.105,0.28) -- (0.06,0.242) -- (0.048,0.23) -- (0.045,0.22) -- (0.031,0.21) -- (0.023,0.2) -- (0.01,0.189) -- (0,0.188) (0.19,0.932) -- (0.182,0.94) -- (0.19,0.948) -- (0.198,0.94) -- (0.19,0.932) (0.195,1) -- (0.19,0.992) -- (0.182,1) (0.327,0) -- (0.333,0.01) -- (0.331,0.02) -- (0.341,0.04) -- (0.338,0.05) -- (0.347,0.06) -- (0.348,0.07) -- (0.362,0.09) -- (0.372,0.11) -- (0.377,0.13) -- (0.398,0.15) -- (0.408,0.19) -- (0.42,0.217) -- (0.43,0.219) -- (0.44,0.23) -- (0.45,0.235) -- (0.47,0.236) -- (0.5,0.254) -- (0.58,0.251) -- (0.59,0.26) -- (0.65,0.244) -- (0.68,0.245) -- (0.707,0.23) -- (0.718,0.22) -- (0.719,0.21) -- (0.709,0.2) -- (0.718,0.19) -- (0.729,0.15) -- (0.745,0.11) -- (0.735,0.09) -- (0.739,0.08) -- (0.75,0.073) -- (0.799,0) (1,0.475) -- (0.98,0.458) -- (0.952,0.45) -- (0.933,0.44) -- (0.941,0.43) -- (0.921,0.42) -- (0.92,0.409) -- (0.91,0.415) -- (0.89,0.399) -- (0.88,0.405) -- (0.87,0.405) -- (0.865,0.4) -- (0.862,0.38) -- (0.855,0.37) -- (0.851,0.34) -- (0.84,0.309) -- (0.836,0.32) -- (0.824,0.33) -- (0.807,0.36) -- (0.8,0.383) -- (0.768,0.41) -- (0.765,0.42) -- (0.74,0.429) -- (0.72,0.454) -- (0.69,0.464) -- (0.68,0.47) -- (0.675,0.48) -- (0.676,0.5) -- (0.682,0.53) -- (0.68,0.54) -- (0.688,0.57) -- (0.685,0.58) -- (0.689,0.6) -- (0.695,0.61) -- (0.69,0.62) -- (0.71,0.622) -- (0.725,0.63) -- (0.729,0.64) -- (0.74,0.643) -- (0.753,0.66) -- (0.76,0.675) -- (0.78,0.682) -- (0.8,0.705) -- (0.808,0.71) -- (0.81,0.721) -- (0.82,0.715) -- (0.83,0.715) -- (0.835,0.72) -- (0.838,0.73) -- (0.89,0.782) -- (0.895,0.79) -- (0.888,0.8) -- (0.9,0.811) -- (0.91,0.811) -- (0.93,0.831) -- (0.94,0.812) -- (0.95,0.821) -- (0.96,0.822) -- (0.979,0.84) -- (0.978,0.85) -- (0.998,0.87) -- (1,0.881);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree500\endcsname{%
+	\fill[poshalf] (1,0.219) -- (1,1) -- (0,1) -- (0,0.767) -- cycle (0,0) -- (0.631,0) -- (0.422,0.536) -- (0,0.767) -- cycle;
+	\fill[neghalf] (0.631,0) -- (1,0) -- (1,0.219) -- (0.422,0.536) -- cycle;
+	\draw[adaG] (0.425,0.534) -- (1,0.219) (0.631,0) -- (0.423,0.533);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\fill[red!85!black] (0.244,0.152) circle (0.009);
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.2}
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\adaO{0.132}{0.474}{0.2}
+	\fill[blue!80!black] (0.579,0.136) circle (0.009);
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote500\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.33,0) rectangle (0.79,0.01) (0,0) rectangle (0.02,0.02) (0.32,0.01) rectangle (0.79,0.02) (0,0.02) rectangle (0.01,0.03) (0.33,0.02) rectangle (0.78,0.03) (0.33,0.03) rectangle (0.77,0.04) (0.34,0.04) rectangle (0.77,0.05) (0.34,0.05) rectangle (0.76,0.06) (0.35,0.06) rectangle (0.75,0.07) (0.35,0.07) rectangle (0.74,0.08) (0.35,0.08) rectangle (0.73,0.09) (0.36,0.09) rectangle (0.73,0.1) (0.37,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.74,0.12) (0.38,0.12) rectangle (0.74,0.14) (0.4,0.14) rectangle (0.74,0.15) (0.4,0.15) rectangle (0.73,0.16) (0.41,0.16) rectangle (0.72,0.18) (0,0.18) rectangle (0.01,0.19) (0.41,0.18) rectangle (0.71,0.19) (0.42,0.19) rectangle (0.71,0.2) (0,0.19) rectangle (0.02,0.2) (0,0.2) rectangle (0.03,0.21) (0.42,0.2) rectangle (0.7,0.22) (0,0.21) rectangle (0.05,0.22) (0.44,0.22) rectangle (0.71,0.23) (0,0.22) rectangle (0.06,0.23) (0,0.23) rectangle (0.07,0.24) (0.49,0.23) rectangle (0.7,0.24) (0,0.24) rectangle (0.08,0.25) (0.49,0.24) rectangle (0.64,0.25) (0.59,0.25) rectangle (0.6,0.26) (0,0.25) rectangle (0.09,0.26) (0.51,0.25) rectangle (0.52,0.26) (0,0.26) rectangle (0.1,0.27) (0,0.27) rectangle (0.12,0.28) (0,0.28) rectangle (0.13,0.29) (0,0.29) rectangle (0.16,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.31) rectangle (0.84,0.32) (0.83,0.32) rectangle (0.85,0.33) (0.82,0.33) rectangle (0.86,0.34) (0.81,0.34) rectangle (0.86,0.35) (0,0.32) rectangle (0.19,0.36) (0.81,0.35) rectangle (0.87,0.36) (0.8,0.36) rectangle (0.88,0.37) (0.79,0.37) rectangle (0.89,0.38) (0,0.36) rectangle (0.2,0.39) (0.79,0.38) rectangle (0.91,0.39) (0.77,0.39) rectangle (0.92,0.4) (0,0.39) rectangle (0.21,0.4) (0.75,0.4) rectangle (0.94,0.41) (0,0.4) rectangle (0.22,0.42) (0.75,0.41) rectangle (0.96,0.42) (0,0.42) rectangle (0.23,0.43) (0.74,0.42) rectangle (0.96,0.43) (0.74,0.43) rectangle (0.99,0.44) (0,0.43) rectangle (0.26,0.45) (0.72,0.44) rectangle (1,0.46) (0,0.45) rectangle (0.27,0.47) (0.68,0.46) rectangle (1,0.49) (0,0.47) rectangle (0.28,0.5) (0.67,0.49) rectangle (1,0.5) (0,0.5) rectangle (0.29,0.51) (0.68,0.5) rectangle (1,0.51) (0,0.51) rectangle (0.28,0.53) (0.67,0.51) rectangle (1,0.54) (0,0.53) rectangle (0.29,0.54) (0.68,0.54) rectangle (1,0.55) (0,0.54) rectangle (0.28,0.55) (0,0.55) rectangle (0.29,0.59) (0.67,0.55) rectangle (1,0.6) (0,0.59) rectangle (0.3,0.6) (0,0.6) rectangle (0.29,0.61) (0.68,0.6) rectangle (1,0.62) (0,0.61) rectangle (0.27,0.62) (0.69,0.62) rectangle (1,0.63) (0,0.62) rectangle (0.28,0.64) (0.72,0.63) rectangle (1,0.64) (0.74,0.64) rectangle (1,0.65) (0,0.64) rectangle (0.27,0.67) (0.75,0.65) rectangle (1,0.67) (0.76,0.67) rectangle (1,0.69) (0,0.67) rectangle (0.26,0.69) (0,0.69) rectangle (0.25,0.7) (0.78,0.69) rectangle (1,0.7) (0,0.7) rectangle (0.26,0.71) (0.79,0.7) rectangle (1,0.71) (0,0.71) rectangle (0.25,0.72) (0.8,0.71) rectangle (1,0.73) (0,0.72) rectangle (0.24,0.74) (0.81,0.73) rectangle (1,0.74) (0.24,0.74) rectangle (0.25,0.75) (0.82,0.74) rectangle (1,0.76) (0.83,0.76) rectangle (1,0.77) (0,0.74) rectangle (0.23,0.78) (0.84,0.77) rectangle (1,0.79) (0,0.78) rectangle (0.22,0.8) (0.85,0.79) rectangle (1,0.8) (0.86,0.8) rectangle (1,0.82) (0.87,0.82) rectangle (1,0.83) (0.89,0.83) rectangle (1,0.85) (0.9,0.85) rectangle (1,0.87) (0.9,0.87) rectangle (0.91,0.88) (0.92,0.87) rectangle (1,0.89) (0.93,0.89) rectangle (1,0.9) (0.94,0.9) rectangle (1,0.91) (0.97,0.91) rectangle (1,0.92) (0.93,0.91) rectangle (0.94,0.92) (0.99,0.92) rectangle (1,0.93) (0.94,0.92) rectangle (0.95,0.93) (0.96,0.93) rectangle (0.97,0.94) (0.97,0.94) rectangle (0.99,0.95) (0.95,0.94) rectangle (0.96,0.95) (0.98,0.95) rectangle (0.99,0.96) (0.98,0.96) rectangle (1,0.97) (0.99,0.97) rectangle (1,0.98) (0.22,0.97) rectangle (0.23,0.99) (0,0.8) rectangle (0.21,1);
+	\draw[adaG, line join=round] (0,0.019) -- (0.018,0.01) -- (0.01,0.002) -- (0,0.001) (0.228,1) -- (0.228,0.99) -- (0.233,0.98) -- (0.23,0.972) -- (0.22,0.977) -- (0.209,0.97) -- (0.208,0.93) -- (0.203,0.91) -- (0.205,0.88) -- (0.21,0.858) -- (0.215,0.85) -- (0.219,0.79) -- (0.237,0.76) -- (0.23,0.749) -- (0.245,0.73) -- (0.259,0.7) -- (0.258,0.69) -- (0.265,0.68) -- (0.269,0.66) -- (0.279,0.65) -- (0.279,0.62) -- (0.283,0.61) -- (0.294,0.6) -- (0.296,0.58) -- (0.294,0.56) -- (0.285,0.55) -- (0.288,0.54) -- (0.28,0.53) -- (0.283,0.52) -- (0.284,0.5) -- (0.271,0.45) -- (0.22,0.412) -- (0.21,0.395) -- (0.199,0.39) -- (0.201,0.37) -- (0.192,0.35) -- (0.19,0.33) -- (0.18,0.317) -- (0.169,0.31) -- (0.167,0.3) -- (0.16,0.295) -- (0.135,0.29) -- (0.11,0.273) -- (0.05,0.213) -- (0.039,0.21) -- (0.01,0.181) -- (0,0.18) (0.03,0.188) -- (0.022,0.19) -- (0.03,0.198) -- (0.033,0.19) -- (0.03,0.188) (0.323,0) -- (0.328,0.01) -- (0.327,0.02) -- (0.335,0.03) -- (0.337,0.04) -- (0.335,0.05) -- (0.343,0.06) -- (0.343,0.07) -- (0.371,0.11) -- (0.377,0.13) -- (0.399,0.15) -- (0.421,0.21) -- (0.45,0.233) -- (0.48,0.236) -- (0.51,0.254) -- (0.58,0.252) -- (0.59,0.26) -- (0.61,0.25) -- (0.622,0.25) -- (0.65,0.242) -- (0.68,0.242) -- (0.705,0.23) -- (0.713,0.21) -- (0.705,0.2) -- (0.716,0.19) -- (0.711,0.18) -- (0.72,0.173) -- (0.735,0.15) -- (0.745,0.11) -- (0.74,0.1) -- (0.73,0.09) -- (0.732,0.08) -- (0.75,0.065) -- (0.762,0.05) -- (0.764,0.04) -- (0.781,0.02) -- (0.791,0) (1,0.438) -- (0.959,0.42) -- (0.955,0.41) -- (0.94,0.405) -- (0.92,0.393) -- (0.909,0.39) -- (0.903,0.38) -- (0.89,0.367) -- (0.878,0.37) -- (0.879,0.36) -- (0.867,0.35) -- (0.84,0.308) -- (0.813,0.34) -- (0.81,0.35) -- (0.791,0.38) -- (0.758,0.4) -- (0.75,0.415) -- (0.74,0.421) -- (0.73,0.44) -- (0.72,0.452) -- (0.68,0.47) -- (0.674,0.48) -- (0.675,0.55) -- (0.672,0.56) -- (0.672,0.6) -- (0.685,0.62) -- (0.7,0.627) -- (0.71,0.626) -- (0.718,0.63) -- (0.73,0.647) -- (0.74,0.649) -- (0.758,0.68) -- (0.77,0.689) -- (0.78,0.689) -- (0.823,0.75) -- (0.821,0.76) -- (0.842,0.78) -- (0.87,0.825) -- (0.881,0.83) -- (0.892,0.85) -- (0.892,0.86) -- (0.902,0.87) -- (0.905,0.88) -- (0.93,0.895) -- (0.94,0.907) -- (0.95,0.899) -- (0.952,0.91) -- (0.96,0.918) -- (0.97,0.918) -- (0.98,0.928) -- (0.99,0.927) -- (1,0.939) (0.93,0.905) -- (0.925,0.91) -- (0.94,0.928) -- (0.948,0.92) -- (0.93,0.905) (0.95,0.922) -- (0.942,0.93) -- (0.95,0.945) -- (0.968,0.93) -- (0.96,0.922) -- (0.95,0.922) (0.97,0.931) -- (0.961,0.94) -- (0.97,0.949) -- (0.979,0.94) -- (0.97,0.931) (1,0.962) -- (0.99,0.945) -- (0.98,0.941) -- (0.971,0.95) -- (0.98,0.968) -- (0.99,0.975) -- (1,0.988);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree600\endcsname{%
+	\fill[poshalf] (0,0) -- (0.652,0) -- (0.852,0.224) -- (0,0.349) -- cycle;
+	\fill[neghalf] (0.652,0) -- (1,0) -- (1,0.202) -- (0.852,0.224) -- cycle (1,0.202) -- (1,1) -- (0,1) -- (0,0.349) -- cycle;
+	\draw[adaG] (0.653,0.001) -- (0.852,0.224) (0.852,0.224) -- (0,0.349);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\fill[red!85!black] (0.244,0.152) circle (0.009);
+	\adaX{0.915}{0.077}{0.1}
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.2}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote600\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.32,0) rectangle (0.77,0.02) (0,0) rectangle (0.04,0.02) (0,0.02) rectangle (0.03,0.03) (0.33,0.02) rectangle (0.76,0.04) (0,0.03) rectangle (0.04,0.05) (0.34,0.04) rectangle (0.76,0.05) (0,0.05) rectangle (0.01,0.06) (0.02,0.05) rectangle (0.04,0.06) (0.34,0.05) rectangle (0.75,0.06) (0.34,0.06) rectangle (0.74,0.07) (0.35,0.07) rectangle (0.73,0.09) (0.36,0.09) rectangle (0.73,0.1) (0.36,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.74,0.13) (0.38,0.13) rectangle (0.74,0.14) (0.4,0.14) rectangle (0.72,0.17) (0,0.17) rectangle (0.01,0.18) (0.41,0.17) rectangle (0.7,0.19) (0,0.18) rectangle (0.02,0.19) (0,0.19) rectangle (0.04,0.2) (0.42,0.19) rectangle (0.69,0.2) (0.42,0.2) rectangle (0.67,0.21) (0,0.2) rectangle (0.05,0.21) (0.42,0.21) rectangle (0.66,0.22) (0,0.21) rectangle (0.06,0.23) (0.45,0.22) rectangle (0.65,0.23) (0,0.23) rectangle (0.08,0.24) (0.63,0.23) rectangle (0.64,0.24) (0.49,0.23) rectangle (0.62,0.24) (0.53,0.24) rectangle (0.61,0.25) (0.51,0.24) rectangle (0.52,0.25) (0,0.24) rectangle (0.09,0.26) (0,0.26) rectangle (0.11,0.28) (0,0.28) rectangle (0.13,0.29) (0,0.29) rectangle (0.16,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.32) rectangle (0.84,0.33) (0.83,0.33) rectangle (0.85,0.34) (0,0.32) rectangle (0.19,0.36) (0.82,0.34) rectangle (0.85,0.36) (0.81,0.36) rectangle (0.85,0.37) (0.8,0.37) rectangle (0.86,0.38) (0,0.36) rectangle (0.2,0.39) (0.8,0.38) rectangle (0.87,0.4) (0,0.39) rectangle (0.21,0.4) (0.78,0.4) rectangle (0.89,0.41) (0,0.4) rectangle (0.22,0.42) (0.77,0.41) rectangle (0.91,0.42) (0.78,0.42) rectangle (0.93,0.43) (0,0.42) rectangle (0.24,0.43) (0.75,0.43) rectangle (0.96,0.44) (0,0.43) rectangle (0.26,0.45) (0.74,0.44) rectangle (0.98,0.45) (0.73,0.45) rectangle (0.98,0.46) (0.69,0.46) rectangle (0.99,0.47) (0.68,0.47) rectangle (1,0.51) (0,0.45) rectangle (0.27,0.54) (0,0.54) rectangle (0.28,0.57) (0.69,0.51) rectangle (1,0.59) (0,0.57) rectangle (0.29,0.59) (0,0.59) rectangle (0.3,0.6) (0.7,0.59) rectangle (1,0.6) (0,0.6) rectangle (0.28,0.61) (0.71,0.6) rectangle (1,0.62) (0,0.61) rectangle (0.27,0.62) (0.72,0.62) rectangle (1,0.63) (0.74,0.63) rectangle (1,0.64) (0.75,0.64) rectangle (1,0.65) (0,0.62) rectangle (0.26,0.66) (0.76,0.65) rectangle (1,0.66) (0,0.66) rectangle (0.25,0.67) (0.78,0.66) rectangle (1,0.67) (0,0.67) rectangle (0.26,0.68) (0.79,0.67) rectangle (1,0.68) (0.8,0.68) rectangle (1,0.69) (0,0.68) rectangle (0.25,0.7) (0.81,0.69) rectangle (1,0.7) (0.83,0.7) rectangle (1,0.72) (0,0.7) rectangle (0.24,0.73) (0.86,0.72) rectangle (1,0.74) (0,0.73) rectangle (0.23,0.76) (0.87,0.74) rectangle (1,0.76) (0.89,0.76) rectangle (1,0.77) (0,0.76) rectangle (0.22,0.79) (0.91,0.77) rectangle (1,0.79) (0.94,0.79) rectangle (1,0.8) (0.92,0.79) rectangle (0.93,0.8) (0,0.79) rectangle (0.21,0.8) (0,0.8) rectangle (0.2,0.81) (0.96,0.8) rectangle (1,0.81) (0.97,0.81) rectangle (1,0.82) (0.98,0.82) rectangle (1,0.83) (0.99,0.84) rectangle (1,0.85) (0,0.81) rectangle (0.21,0.87) (0,0.87) rectangle (0.2,0.9) (0,0.9) rectangle (0.19,0.92) (0,0.92) rectangle (0.18,1);
+	\draw[adaG, line join=round] (0.038,0) -- (0.038,0.01) -- (0.043,0.02) -- (0.037,0.04) -- (0.043,0.05) -- (0.04,0.058) -- (0.03,0.055) -- (0.02,0.059) -- (0.01,0.052) -- (0,0.053) (0.181,1) -- (0.182,0.97) -- (0.185,0.96) -- (0.181,0.94) -- (0.195,0.9) -- (0.195,0.89) -- (0.2,0.88) -- (0.203,0.81) -- (0.225,0.76) -- (0.23,0.735) -- (0.24,0.72) -- (0.238,0.71) -- (0.244,0.7) -- (0.245,0.69) -- (0.26,0.67) -- (0.252,0.66) -- (0.261,0.65) -- (0.255,0.64) -- (0.258,0.62) -- (0.274,0.61) -- (0.276,0.6) -- (0.28,0.596) -- (0.29,0.596) -- (0.293,0.59) -- (0.276,0.55) -- (0.267,0.51) -- (0.271,0.5) -- (0.273,0.48) -- (0.268,0.46) -- (0.27,0.45) -- (0.22,0.413) -- (0.214,0.4) -- (0.199,0.39) -- (0.2,0.37) -- (0.192,0.35) -- (0.19,0.33) -- (0.18,0.316) -- (0.17,0.31) -- (0.166,0.3) -- (0.16,0.295) -- (0.134,0.29) -- (0.12,0.28) -- (0.097,0.26) -- (0.07,0.227) -- (0.049,0.21) -- (0.045,0.2) -- (0.033,0.19) -- (0.02,0.187) -- (0,0.165) (0.019,0) -- (0.022,0) (0.201,1) -- (0.2,0.998) -- (0.199,1) (0.319,0) -- (0.334,0.04) -- (0.332,0.05) -- (0.341,0.06) -- (0.341,0.07) -- (0.362,0.1) -- (0.376,0.13) -- (0.398,0.15) -- (0.409,0.19) -- (0.42,0.21) -- (0.438,0.22) -- (0.45,0.232) -- (0.48,0.234) -- (0.51,0.247) -- (0.53,0.247) -- (0.54,0.243) -- (0.55,0.249) -- (0.56,0.25) -- (0.57,0.246) -- (0.58,0.247) -- (0.59,0.255) -- (0.61,0.242) -- (0.65,0.229) -- (0.66,0.223) -- (0.697,0.18) -- (0.72,0.16) -- (0.744,0.11) -- (0.74,0.101) -- (0.729,0.09) -- (0.73,0.08) -- (0.74,0.063) -- (0.75,0.06) -- (0.754,0.05) -- (0.751,0.04) -- (0.775,0) (1,0.473) -- (0.961,0.44) -- (0.93,0.426) -- (0.92,0.415) -- (0.91,0.415) -- (0.9,0.409) -- (0.89,0.413) -- (0.87,0.399) -- (0.863,0.38) -- (0.853,0.37) -- (0.848,0.36) -- (0.847,0.34) -- (0.84,0.32) -- (0.84,0.31) -- (0.84,0.32) -- (0.825,0.34) -- (0.818,0.36) -- (0.77,0.426) -- (0.759,0.43) -- (0.75,0.439) -- (0.751,0.45) -- (0.74,0.452) -- (0.72,0.463) -- (0.69,0.467) -- (0.685,0.47) -- (0.682,0.48) -- (0.68,0.5) -- (0.689,0.52) -- (0.689,0.55) -- (0.694,0.56) -- (0.694,0.59) -- (0.713,0.61) -- (0.717,0.62) -- (0.74,0.633) -- (0.76,0.651) -- (0.78,0.661) -- (0.8,0.681) -- (0.81,0.686) -- (0.819,0.7) -- (0.83,0.705) -- (0.85,0.723) -- (0.863,0.73) -- (0.868,0.74) -- (0.878,0.75) -- (0.879,0.76) -- (0.9,0.765) -- (0.915,0.78) -- (0.92,0.791) -- (0.93,0.782) -- (0.935,0.79) -- (0.979,0.82) -- (0.99,0.832) -- (1,0.832) (1,0.807) -- (0.995,0.81) -- (0.995,0.82) -- (1,0.828);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree700\endcsname{%
+	\fill[poshalf] (0.44,0) -- (0.729,0) -- (0.896,1) -- (0.652,1) -- cycle;
+	\fill[neghalf] (0.729,0) -- (1,0) -- (1,1) -- (0.896,1) -- cycle (0,0) -- (0.44,0) -- (0.652,1) -- (0,1) -- cycle;
+	\draw[adaG] (0.73,0.005) -- (0.896,1) (0.651,0.995) -- (0.44,0);
+	\adaX{0.485}{0.728}{0.3}
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\fill[red!85!black] (0.244,0.152) circle (0.009);
+	\adaX{0.915}{0.077}{0.1}
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\fill[blue!80!black] (0.085,0.435) circle (0.009);
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.1}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote700\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.33,0) rectangle (0.77,0.01) (0.32,0.01) rectangle (0.77,0.02) (0.33,0.02) rectangle (0.76,0.04) (0.34,0.04) rectangle (0.76,0.06) (0.35,0.06) rectangle (0.75,0.07) (0.35,0.07) rectangle (0.74,0.08) (0.35,0.08) rectangle (0.73,0.09) (0.36,0.09) rectangle (0.74,0.1) (0.37,0.1) rectangle (0.75,0.12) (0.37,0.12) rectangle (0.74,0.13) (0.38,0.13) rectangle (0.74,0.14) (0.4,0.14) rectangle (0.74,0.15) (0.4,0.15) rectangle (0.73,0.16) (0.4,0.16) rectangle (0.72,0.17) (0.4,0.17) rectangle (0.71,0.18) (0.4,0.18) rectangle (0.7,0.19) (0,0.19) rectangle (0.02,0.2) (0,0.2) rectangle (0.03,0.21) (0.41,0.19) rectangle (0.7,0.22) (0,0.21) rectangle (0.05,0.22) (0.44,0.22) rectangle (0.7,0.23) (0,0.22) rectangle (0.06,0.23) (0,0.23) rectangle (0.07,0.24) (0.44,0.23) rectangle (0.68,0.24) (0,0.24) rectangle (0.08,0.25) (0.48,0.24) rectangle (0.63,0.25) (0.56,0.25) rectangle (0.6,0.26) (0,0.25) rectangle (0.09,0.26) (0.51,0.25) rectangle (0.53,0.26) (0,0.26) rectangle (0.11,0.27) (0,0.27) rectangle (0.12,0.28) (0,0.28) rectangle (0.13,0.29) (0,0.29) rectangle (0.17,0.31) (0.83,0.32) rectangle (0.84,0.33) (0,0.31) rectangle (0.19,0.35) (0.82,0.33) rectangle (0.85,0.35) (0.81,0.35) rectangle (0.85,0.36) (0.8,0.36) rectangle (0.86,0.37) (0.79,0.37) rectangle (0.87,0.38) (0,0.35) rectangle (0.2,0.39) (0.78,0.38) rectangle (0.89,0.39) (0.77,0.39) rectangle (0.91,0.4) (0,0.39) rectangle (0.21,0.4) (0.76,0.4) rectangle (0.92,0.41) (0,0.4) rectangle (0.22,0.41) (0,0.41) rectangle (0.23,0.42) (0.75,0.41) rectangle (0.94,0.42) (0,0.42) rectangle (0.25,0.43) (0.74,0.42) rectangle (0.95,0.43) (0,0.43) rectangle (0.26,0.44) (0.73,0.43) rectangle (0.97,0.44) (0.72,0.44) rectangle (1,0.45) (0.71,0.45) rectangle (1,0.46) (0,0.44) rectangle (0.28,0.49) (0.68,0.46) rectangle (1,0.49) (0.67,0.49) rectangle (1,0.5) (0,0.49) rectangle (0.29,0.57) (0,0.57) rectangle (0.3,0.58) (0,0.58) rectangle (0.29,0.59) (0.68,0.5) rectangle (1,0.6) (0,0.59) rectangle (0.3,0.6) (0,0.6) rectangle (0.29,0.61) (0.69,0.6) rectangle (1,0.61) (0.7,0.61) rectangle (1,0.62) (0.71,0.62) rectangle (1,0.63) (0,0.61) rectangle (0.28,0.64) (0.72,0.63) rectangle (1,0.64) (0.73,0.64) rectangle (1,0.65) (0.75,0.65) rectangle (1,0.67) (0,0.64) rectangle (0.27,0.68) (0.76,0.67) rectangle (1,0.68) (0.77,0.68) rectangle (1,0.69) (0.79,0.69) rectangle (1,0.7) (0,0.68) rectangle (0.26,0.71) (0.8,0.7) rectangle (1,0.71) (0,0.71) rectangle (0.25,0.72) (0.82,0.71) rectangle (1,0.72) (0,0.72) rectangle (0.24,0.73) (0.81,0.72) rectangle (0.82,0.73) (0.83,0.72) rectangle (1,0.74) (0,0.73) rectangle (0.25,0.75) (0.85,0.74) rectangle (1,0.76) (0,0.75) rectangle (0.24,0.76) (0,0.76) rectangle (0.23,0.77) (0.86,0.76) rectangle (1,0.78) (0,0.77) rectangle (0.24,0.79) (0.87,0.78) rectangle (1,0.79) (0.88,0.79) rectangle (1,0.8) (0,0.79) rectangle (0.23,0.81) (0.89,0.8) rectangle (1,0.81) (0,0.81) rectangle (0.24,0.82) (0.94,0.81) rectangle (1,0.82) (0.91,0.81) rectangle (0.93,0.82) (0.95,0.82) rectangle (1,0.83) (0.96,0.83) rectangle (1,0.84) (0,0.82) rectangle (0.23,0.85) (0.97,0.84) rectangle (1,0.85) (0.98,0.85) rectangle (1,0.86) (0,0.85) rectangle (0.22,0.86) (0.99,0.86) rectangle (1,0.87) (0,0.86) rectangle (0.21,1);
+	\draw[adaG, line join=round] (0.215,1) -- (0.207,0.98) -- (0.208,0.96) -- (0.212,0.94) -- (0.211,0.92) -- (0.207,0.91) -- (0.207,0.88) -- (0.231,0.83) -- (0.233,0.78) -- (0.24,0.77) -- (0.248,0.72) -- (0.26,0.7) -- (0.258,0.69) -- (0.265,0.68) -- (0.269,0.66) -- (0.277,0.65) -- (0.278,0.63) -- (0.284,0.61) -- (0.296,0.6) -- (0.296,0.57) -- (0.29,0.55) -- (0.289,0.51) -- (0.286,0.49) -- (0.278,0.47) -- (0.276,0.45) -- (0.27,0.44) -- (0.256,0.43) -- (0.22,0.412) -- (0.216,0.4) -- (0.201,0.39) -- (0.203,0.37) -- (0.195,0.35) -- (0.193,0.33) -- (0.187,0.32) -- (0.17,0.307) -- (0.168,0.3) -- (0.16,0.294) -- (0.141,0.29) -- (0.123,0.28) -- (0.094,0.26) -- (0.05,0.217) -- (0.01,0.189) -- (0,0.186) (0.325,0) -- (0.33,0.01) -- (0.329,0.02) -- (0.335,0.03) -- (0.338,0.05) -- (0.345,0.06) -- (0.346,0.07) -- (0.37,0.111) -- (0.376,0.13) -- (0.395,0.15) -- (0.405,0.19) -- (0.42,0.22) -- (0.43,0.22) -- (0.45,0.237) -- (0.47,0.24) -- (0.5,0.255) -- (0.52,0.256) -- (0.56,0.254) -- (0.59,0.261) -- (0.61,0.249) -- (0.62,0.25) -- (0.66,0.236) -- (0.68,0.236) -- (0.693,0.23) -- (0.7,0.215) -- (0.707,0.21) -- (0.704,0.2) -- (0.709,0.19) -- (0.708,0.18) -- (0.74,0.14) -- (0.746,0.11) -- (0.74,0.095) -- (0.735,0.09) -- (0.735,0.08) -- (0.758,0.05) -- (0.755,0.04) -- (0.777,0) (1,0.448) -- (0.99,0.448) -- (0.98,0.443) -- (0.96,0.428) -- (0.93,0.413) -- (0.92,0.403) -- (0.892,0.39) -- (0.887,0.38) -- (0.863,0.37) -- (0.857,0.36) -- (0.84,0.308) -- (0.8,0.37) -- (0.761,0.4) -- (0.75,0.417) -- (0.74,0.421) -- (0.72,0.45) -- (0.69,0.463) -- (0.681,0.47) -- (0.676,0.48) -- (0.673,0.5) -- (0.68,0.52) -- (0.676,0.54) -- (0.681,0.55) -- (0.677,0.56) -- (0.678,0.58) -- (0.685,0.6) -- (0.698,0.61) -- (0.695,0.62) -- (0.7,0.623) -- (0.71,0.621) -- (0.73,0.647) -- (0.74,0.653) -- (0.77,0.684) -- (0.78,0.688) -- (0.81,0.723) -- (0.82,0.715) -- (0.852,0.75) -- (0.858,0.76) -- (0.86,0.771) -- (0.87,0.781) -- (0.888,0.79) -- (0.9,0.81) -- (0.93,0.823) -- (0.94,0.817) -- (0.97,0.847) -- (0.98,0.853) -- (1,0.875);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree800\endcsname{%
+	\fill[poshalf] (0.233,1) -- (0,1) -- (0,0.322) -- (0.324,0.265) -- cycle (1,0.147) -- (1,0.441) -- (0.255,0.82) -- (0.324,0.265) -- cycle;
+	\fill[neghalf] (0,0) -- (1,0) -- (1,0.147) -- (0,0.322) -- cycle (1,0.441) -- (1,1) -- (0.233,1) -- (0.255,0.82) -- cycle;
+	\draw[adaG] (0.002,0.322) -- (0.324,0.265) (0.255,0.824) -- (0.233,0.996) (0.996,0.443) -- (0.255,0.82) (0.324,0.265) -- (1,0.147);
+	\adaX{0.485}{0.728}{0.1}
+	\fill[red!85!black] (0.604,0.389) circle (0.009);
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\adaX{0.244}{0.152}{0.2}
+	\fill[red!85!black] (0.915,0.077) circle (0.009);
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\fill[blue!80!black] (0.579,0.136) circle (0.009);
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote800\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.32,0) rectangle (0.79,0.01) (0.32,0.01) rectangle (0.78,0.02) (0.33,0.02) rectangle (0.77,0.05) (0.33,0.05) rectangle (0.76,0.06) (0.34,0.06) rectangle (0.75,0.08) (0.35,0.08) rectangle (0.74,0.09) (0.36,0.09) rectangle (0.74,0.1) (0.36,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.75,0.13) (0.38,0.13) rectangle (0.75,0.14) (0.4,0.14) rectangle (0.74,0.16) (0.4,0.16) rectangle (0.73,0.17) (0.4,0.17) rectangle (0.72,0.19) (0.41,0.19) rectangle (0.72,0.21) (0,0.21) rectangle (0.02,0.22) (0.42,0.21) rectangle (0.73,0.22) (0,0.22) rectangle (0.04,0.23) (0.44,0.22) rectangle (0.71,0.23) (0,0.23) rectangle (0.05,0.24) (0.45,0.23) rectangle (0.7,0.24) (0.47,0.24) rectangle (0.64,0.25) (0,0.24) rectangle (0.06,0.25) (0,0.25) rectangle (0.07,0.26) (0.56,0.25) rectangle (0.61,0.26) (0.49,0.25) rectangle (0.54,0.26) (0.62,0.25) rectangle (0.63,0.26) (0,0.26) rectangle (0.08,0.27) (0,0.27) rectangle (0.1,0.28) (0,0.28) rectangle (0.12,0.29) (0,0.29) rectangle (0.15,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.31) rectangle (0.84,0.32) (0.83,0.32) rectangle (0.85,0.33) (0.82,0.33) rectangle (0.85,0.34) (0,0.32) rectangle (0.19,0.36) (0.81,0.34) rectangle (0.86,0.36) (0.79,0.36) rectangle (0.88,0.37) (0.79,0.37) rectangle (0.91,0.38) (0,0.36) rectangle (0.2,0.39) (0.78,0.38) rectangle (0.91,0.39) (0.76,0.39) rectangle (0.94,0.4) (0,0.39) rectangle (0.21,0.4) (0.76,0.4) rectangle (0.95,0.41) (0,0.4) rectangle (0.22,0.41) (0,0.41) rectangle (0.23,0.42) (0.75,0.41) rectangle (0.97,0.42) (0,0.42) rectangle (0.25,0.43) (0.74,0.42) rectangle (0.98,0.43) (0.73,0.43) rectangle (0.99,0.44) (0,0.43) rectangle (0.26,0.44) (0.72,0.44) rectangle (1,0.46) (0,0.44) rectangle (0.28,0.49) (0.68,0.46) rectangle (1,0.49) (0.67,0.49) rectangle (1,0.5) (0,0.49) rectangle (0.29,0.59) (0,0.59) rectangle (0.3,0.6) (0.68,0.5) rectangle (1,0.61) (0,0.6) rectangle (0.29,0.61) (0.7,0.61) rectangle (1,0.62) (0.71,0.62) rectangle (1,0.63) (0,0.61) rectangle (0.28,0.64) (0.72,0.63) rectangle (1,0.64) (0,0.64) rectangle (0.27,0.65) (0.73,0.64) rectangle (1,0.66) (0,0.65) rectangle (0.28,0.66) (0.75,0.66) rectangle (1,0.67) (0,0.66) rectangle (0.27,0.68) (0.76,0.67) rectangle (1,0.69) (0.78,0.69) rectangle (1,0.7) (0.79,0.7) rectangle (1,0.71) (0,0.68) rectangle (0.26,0.73) (0.8,0.71) rectangle (1,0.73) (0.82,0.73) rectangle (1,0.74) (0.83,0.74) rectangle (1,0.75) (0,0.73) rectangle (0.25,0.76) (0.84,0.75) rectangle (1,0.76) (0.85,0.76) rectangle (1,0.77) (0.86,0.77) rectangle (1,0.78) (0.87,0.78) rectangle (1,0.79) (0.88,0.79) rectangle (1,0.8) (0.89,0.8) rectangle (1,0.81) (0.91,0.81) rectangle (1,0.82) (0,0.76) rectangle (0.24,0.83) (0.92,0.82) rectangle (1,0.83) (0.95,0.83) rectangle (1,0.84) (0,0.83) rectangle (0.23,0.85) (0.96,0.84) rectangle (1,0.85) (0.97,0.85) rectangle (1,0.86) (0,0.85) rectangle (0.22,0.86) (0.99,0.86) rectangle (1,0.87) (0,0.86) rectangle (0.21,0.88) (0,0.88) rectangle (0.22,0.89) (0,0.89) rectangle (0.21,1);
+	\draw[adaG, line join=round] (0.219,1) -- (0.218,0.99) -- (0.21,0.985) -- (0.208,0.98) -- (0.215,0.94) -- (0.215,0.9) -- (0.218,0.89) -- (0.21,0.88) -- (0.219,0.87) -- (0.23,0.848) -- (0.237,0.82) -- (0.239,0.78) -- (0.252,0.74) -- (0.257,0.71) -- (0.263,0.7) -- (0.273,0.66) -- (0.282,0.65) -- (0.279,0.63) -- (0.285,0.61) -- (0.295,0.6) -- (0.287,0.49) -- (0.278,0.47) -- (0.278,0.45) -- (0.271,0.44) -- (0.22,0.413) -- (0.214,0.4) -- (0.2,0.391) -- (0.189,0.33) -- (0.182,0.32) -- (0.167,0.31) -- (0.164,0.3) -- (0.126,0.29) -- (0.077,0.26) -- (0.032,0.22) -- (0.01,0.215) -- (0,0.209) (0.22,0.872) -- (0.212,0.88) -- (0.22,0.888) -- (0.223,0.88) -- (0.22,0.872) (0.318,0) -- (0.342,0.07) -- (0.362,0.1) -- (0.376,0.13) -- (0.396,0.15) -- (0.406,0.19) -- (0.42,0.215) -- (0.435,0.22) -- (0.45,0.238) -- (0.47,0.243) -- (0.5,0.258) -- (0.56,0.255) -- (0.57,0.26) -- (0.59,0.262) -- (0.61,0.253) -- (0.63,0.252) -- (0.66,0.242) -- (0.68,0.242) -- (0.722,0.22) -- (0.719,0.2) -- (0.72,0.18) -- (0.725,0.17) -- (0.742,0.15) -- (0.748,0.12) -- (0.739,0.09) -- (0.74,0.083) -- (0.75,0.073) -- (0.764,0.05) -- (0.77,0.031) -- (0.786,0) (1,0.434) -- (0.987,0.43) -- (0.96,0.408) -- (0.927,0.39) -- (0.92,0.381) -- (0.91,0.381) -- (0.89,0.368) -- (0.879,0.37) -- (0.877,0.36) -- (0.864,0.35) -- (0.85,0.328) -- (0.845,0.31) -- (0.84,0.307) -- (0.811,0.34) -- (0.8,0.362) -- (0.758,0.4) -- (0.756,0.41) -- (0.75,0.418) -- (0.74,0.423) -- (0.73,0.442) -- (0.72,0.451) -- (0.69,0.463) -- (0.682,0.47) -- (0.676,0.48) -- (0.672,0.5) -- (0.676,0.52) -- (0.674,0.54) -- (0.68,0.55) -- (0.676,0.56) -- (0.682,0.6) -- (0.698,0.61) -- (0.699,0.62) -- (0.71,0.621) -- (0.73,0.651) -- (0.75,0.665) -- (0.759,0.68) -- (0.78,0.691) -- (0.802,0.72) -- (0.829,0.74) -- (0.865,0.78) -- (0.88,0.785) -- (0.9,0.811) -- (0.93,0.827) -- (0.94,0.825) -- (0.95,0.831) -- (0.97,0.853) -- (0.98,0.858) -- (0.993,0.87) -- (1,0.883);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree900\endcsname{%
+	\fill[poshalf] (0,0) -- (0.575,0) -- (0.609,0.544) -- (0,0.614) -- cycle;
+	\fill[neghalf] (0.575,0) -- (1,0) -- (1,1) -- (0.637,1) -- cycle (0.609,0.544) -- (0.637,1) -- (0,1) -- (0,0.614) -- cycle;
+	\draw[adaG] (0.575,0.003) -- (0.609,0.544) (0.609,0.544) -- (0,0.614);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\fill[red!85!black] (0.244,0.152) circle (0.009);
+	\fill[red!85!black] (0.915,0.077) circle (0.009);
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\adaO{0.085}{0.435}{0.1}
+	\fill[blue!80!black] (0.132,0.474) circle (0.009);
+	\adaO{0.579}{0.136}{0.2}
+	\fill[blue!80!black] (0.506,0.113) circle (0.009);}
+\expandafter\def\csname rfVote900\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.32,0) rectangle (0.79,0.01) (0.32,0.01) rectangle (0.78,0.02) (0.32,0.02) rectangle (0.77,0.03) (0.33,0.03) rectangle (0.77,0.05) (0.33,0.05) rectangle (0.76,0.06) (0.34,0.06) rectangle (0.76,0.07) (0.35,0.07) rectangle (0.75,0.08) (0.35,0.08) rectangle (0.74,0.09) (0.36,0.09) rectangle (0.74,0.1) (0.36,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.75,0.13) (0.38,0.13) rectangle (0.74,0.14) (0.4,0.14) rectangle (0.74,0.15) (0.4,0.15) rectangle (0.73,0.17) (0.4,0.17) rectangle (0.72,0.19) (0,0.19) rectangle (0.01,0.2) (0.41,0.19) rectangle (0.72,0.21) (0,0.2) rectangle (0.02,0.21) (0.42,0.21) rectangle (0.72,0.22) (0,0.21) rectangle (0.04,0.22) (0.44,0.22) rectangle (0.71,0.23) (0,0.22) rectangle (0.05,0.24) (0.45,0.23) rectangle (0.7,0.24) (0.47,0.24) rectangle (0.64,0.25) (0,0.24) rectangle (0.06,0.25) (0.56,0.25) rectangle (0.6,0.26) (0,0.25) rectangle (0.08,0.26) (0.49,0.25) rectangle (0.53,0.26) (0,0.26) rectangle (0.09,0.27) (0,0.27) rectangle (0.1,0.28) (0,0.28) rectangle (0.12,0.29) (0,0.29) rectangle (0.15,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.32) rectangle (0.85,0.33) (0.82,0.33) rectangle (0.85,0.35) (0,0.32) rectangle (0.19,0.36) (0.81,0.35) rectangle (0.85,0.36) (0.81,0.36) rectangle (0.86,0.37) (0.8,0.37) rectangle (0.87,0.38) (0,0.36) rectangle (0.2,0.39) (0.79,0.38) rectangle (0.89,0.39) (0,0.39) rectangle (0.21,0.4) (0.78,0.39) rectangle (0.92,0.4) (0.77,0.4) rectangle (0.94,0.41) (0,0.4) rectangle (0.22,0.42) (0.76,0.41) rectangle (0.96,0.42) (0,0.42) rectangle (0.23,0.43) (0.75,0.42) rectangle (0.96,0.43) (0,0.43) rectangle (0.24,0.44) (0.74,0.43) rectangle (0.98,0.44) (0,0.44) rectangle (0.25,0.45) (0.73,0.44) rectangle (1,0.45) (0.72,0.45) rectangle (1,0.46) (0,0.45) rectangle (0.27,0.46) (0,0.46) rectangle (0.26,0.47) (0,0.47) rectangle (0.27,0.5) (0,0.5) rectangle (0.26,0.51) (0.68,0.46) rectangle (1,0.52) (0.69,0.52) rectangle (1,0.53) (0,0.51) rectangle (0.27,0.54) (0.68,0.53) rectangle (1,0.54) (0,0.54) rectangle (0.28,0.56) (0,0.56) rectangle (0.29,0.59) (0.69,0.54) rectangle (1,0.6) (0,0.59) rectangle (0.28,0.61) (0,0.61) rectangle (0.27,0.62) (0.71,0.6) rectangle (1,0.63) (0,0.62) rectangle (0.26,0.64) (0.73,0.63) rectangle (1,0.64) (0.74,0.64) rectangle (1,0.65) (0.75,0.65) rectangle (1,0.67) (0.77,0.67) rectangle (1,0.68) (0.78,0.68) rectangle (1,0.69) (0,0.64) rectangle (0.25,0.7) (0.8,0.69) rectangle (1,0.7) (0,0.7) rectangle (0.24,0.71) (0.82,0.7) rectangle (1,0.71) (0.83,0.71) rectangle (1,0.72) (0,0.71) rectangle (0.23,0.74) (0.84,0.72) rectangle (1,0.74) (0.85,0.74) rectangle (1,0.76) (0,0.74) rectangle (0.22,0.77) (0.87,0.76) rectangle (1,0.77) (0.88,0.77) rectangle (1,0.78) (0,0.77) rectangle (0.21,0.79) (0.89,0.78) rectangle (1,0.79) (0.9,0.79) rectangle (1,0.8) (0.9,0.8) rectangle (0.92,0.81) (0.93,0.8) rectangle (1,0.81) (0.94,0.81) rectangle (1,0.82) (0.91,0.81) rectangle (0.92,0.82) (0.95,0.82) rectangle (1,0.83) (0,0.79) rectangle (0.2,0.84) (0.96,0.83) rectangle (1,0.84) (0,0.84) rectangle (0.19,0.85) (0.97,0.84) rectangle (1,0.85) (0,0.85) rectangle (0.18,0.86) (0.99,0.85) rectangle (1,0.86) (0,0.86) rectangle (0.19,0.87) (0,0.87) rectangle (0.18,0.88) (0,0.88) rectangle (0.17,0.95) (0,0.95) rectangle (0.16,1);
+	\draw[adaG, line join=round] (0.151,1) -- (0.152,0.99) -- (0.161,0.98) -- (0.161,0.97) -- (0.155,0.96) -- (0.163,0.95) -- (0.171,0.93) -- (0.172,0.92) -- (0.165,0.91) -- (0.165,0.9) -- (0.173,0.89) -- (0.18,0.873) -- (0.19,0.862) -- (0.185,0.85) -- (0.191,0.84) -- (0.197,0.81) -- (0.23,0.73) -- (0.236,0.71) -- (0.243,0.7) -- (0.243,0.69) -- (0.251,0.68) -- (0.248,0.66) -- (0.259,0.62) -- (0.27,0.611) -- (0.28,0.594) -- (0.29,0.592) -- (0.289,0.58) -- (0.267,0.51) -- (0.27,0.48) -- (0.266,0.47) -- (0.264,0.45) -- (0.25,0.442) -- (0.22,0.414) -- (0.212,0.4) -- (0.199,0.39) -- (0.187,0.33) -- (0.181,0.32) -- (0.17,0.313) -- (0.165,0.3) -- (0.16,0.296) -- (0.13,0.29) -- (0.083,0.26) -- (0.049,0.23) -- (0.04,0.216) -- (0,0.191) (0.315,0) -- (0.33,0.035) -- (0.333,0.05) -- (0.353,0.09) -- (0.375,0.13) -- (0.396,0.15) -- (0.406,0.19) -- (0.42,0.214) -- (0.435,0.22) -- (0.45,0.237) -- (0.47,0.243) -- (0.49,0.254) -- (0.51,0.258) -- (0.56,0.254) -- (0.59,0.261) -- (0.61,0.249) -- (0.621,0.25) -- (0.66,0.239) -- (0.68,0.24) -- (0.718,0.22) -- (0.718,0.21) -- (0.722,0.2) -- (0.722,0.18) -- (0.731,0.16) -- (0.741,0.15) -- (0.747,0.13) -- (0.747,0.11) -- (0.74,0.088) -- (0.75,0.08) -- (0.752,0.07) -- (0.785,0) (1,0.445) -- (0.955,0.42) -- (0.951,0.41) -- (0.94,0.409) -- (0.933,0.4) -- (0.89,0.385) -- (0.885,0.38) -- (0.87,0.377) -- (0.861,0.37) -- (0.853,0.36) -- (0.851,0.34) -- (0.843,0.31) -- (0.84,0.308) -- (0.836,0.31) -- (0.833,0.32) -- (0.8,0.375) -- (0.79,0.382) -- (0.78,0.395) -- (0.77,0.4) -- (0.769,0.41) -- (0.762,0.42) -- (0.747,0.43) -- (0.72,0.458) -- (0.69,0.465) -- (0.684,0.47) -- (0.677,0.5) -- (0.686,0.52) -- (0.684,0.54) -- (0.691,0.56) -- (0.686,0.59) -- (0.69,0.598) -- (0.71,0.609) -- (0.714,0.62) -- (0.725,0.63) -- (0.73,0.641) -- (0.74,0.641) -- (0.76,0.671) -- (0.78,0.681) -- (0.79,0.692) -- (0.82,0.705) -- (0.83,0.714) -- (0.84,0.731) -- (0.89,0.781) -- (0.9,0.795) -- (0.908,0.8) -- (0.909,0.81) -- (0.92,0.802) -- (0.93,0.805) -- (0.96,0.834) -- (0.97,0.841) -- (0.98,0.842) -- (1,0.862) (0.97,0.815) -- (0.967,0.82) -- (0.97,0.838) -- (0.975,0.83) -- (0.975,0.82) -- (0.97,0.815);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfTree1000\endcsname{%
+	\fill[poshalf] (0,0) -- (0.202,0) -- (0.156,1) -- (0,1) -- cycle (0.343,0) -- (0.472,0) -- (0.802,1) -- (0.584,1) -- cycle;
+	\fill[neghalf] (0.202,0) -- (0.343,0) -- (0.584,1) -- (0.156,1) -- cycle (0.472,0) -- (1,0) -- (1,1) -- (0.802,1) -- cycle;
+	\draw[adaG] (0.202,0) -- (0.157,0.995) (0.474,0.005) -- (0.802,1) (0.583,0.995) -- (0.343,0);
+	\fill[red!85!black] (0.485,0.728) circle (0.009);
+	\adaX{0.604}{0.389}{0.1}
+	\fill[red!85!black] (0.307,0.348) circle (0.009);
+	\adaX{0.244}{0.152}{0.1}
+	\fill[red!85!black] (0.915,0.077) circle (0.009);
+	\fill[blue!80!black] (0.767,0.535) circle (0.009);
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\fill[blue!80!black] (0.579,0.136) circle (0.009);
+	\adaO{0.506}{0.113}{0.1}}
+\expandafter\def\csname rfVote1000\endcsname{%
+	\fill[neghalf] (0,0) rectangle (1,1);
+	\fill[poshalf] (0.32,0) rectangle (0.79,0.02) (0.33,0.02) rectangle (0.78,0.03) (0.33,0.03) rectangle (0.77,0.04) (0.34,0.04) rectangle (0.77,0.05) (0.34,0.05) rectangle (0.76,0.07) (0.35,0.07) rectangle (0.75,0.09) (0.36,0.09) rectangle (0.74,0.1) (0.36,0.1) rectangle (0.75,0.11) (0.37,0.11) rectangle (0.75,0.13) (0.38,0.13) rectangle (0.75,0.14) (0.4,0.14) rectangle (0.75,0.15) (0.4,0.15) rectangle (0.74,0.16) (0.4,0.16) rectangle (0.73,0.18) (0,0.19) rectangle (0.01,0.2) (0.41,0.18) rectangle (0.72,0.21) (0,0.2) rectangle (0.02,0.21) (0.42,0.21) rectangle (0.72,0.22) (0,0.21) rectangle (0.04,0.22) (0.44,0.22) rectangle (0.71,0.23) (0,0.22) rectangle (0.05,0.23) (0.45,0.23) rectangle (0.69,0.24) (0,0.23) rectangle (0.06,0.24) (0,0.24) rectangle (0.07,0.25) (0.47,0.24) rectangle (0.63,0.25) (0.51,0.25) rectangle (0.54,0.26) (0,0.25) rectangle (0.08,0.26) (0.56,0.25) rectangle (0.6,0.26) (0,0.26) rectangle (0.09,0.27) (0,0.27) rectangle (0.1,0.28) (0,0.28) rectangle (0.12,0.29) (0,0.29) rectangle (0.16,0.3) (0,0.3) rectangle (0.17,0.32) (0.83,0.32) rectangle (0.85,0.33) (0.82,0.33) rectangle (0.85,0.35) (0.81,0.35) rectangle (0.86,0.36) (0,0.32) rectangle (0.19,0.37) (0.81,0.36) rectangle (0.87,0.37) (0.8,0.37) rectangle (0.91,0.38) (0,0.37) rectangle (0.2,0.39) (0.79,0.38) rectangle (0.93,0.39) (0,0.39) rectangle (0.21,0.4) (0.79,0.39) rectangle (0.94,0.4) (0.77,0.4) rectangle (0.96,0.41) (0,0.4) rectangle (0.22,0.42) (0.76,0.41) rectangle (0.97,0.42) (0,0.42) rectangle (0.23,0.43) (0.75,0.42) rectangle (0.99,0.43) (0.74,0.43) rectangle (1,0.44) (0,0.43) rectangle (0.25,0.45) (0.73,0.44) rectangle (1,0.45) (0.72,0.45) rectangle (1,0.46) (0,0.45) rectangle (0.27,0.46) (0,0.46) rectangle (0.26,0.47) (0,0.47) rectangle (0.27,0.49) (0,0.49) rectangle (0.28,0.5) (0.68,0.46) rectangle (1,0.52) (0,0.5) rectangle (0.27,0.53) (0.69,0.52) rectangle (1,0.53) (0.68,0.53) rectangle (1,0.54) (0,0.53) rectangle (0.28,0.57) (0.69,0.54) rectangle (1,0.57) (0,0.57) rectangle (0.29,0.59) (0.68,0.57) rectangle (1,0.6) (0,0.59) rectangle (0.28,0.61) (0.69,0.6) rectangle (1,0.61) (0,0.61) rectangle (0.27,0.62) (0.71,0.61) rectangle (1,0.63) (0,0.62) rectangle (0.26,0.64) (0.72,0.63) rectangle (1,0.64) (0.74,0.64) rectangle (1,0.65) (0.75,0.65) rectangle (1,0.67) (0.77,0.67) rectangle (1,0.68) (0.79,0.68) rectangle (1,0.69) (0,0.64) rectangle (0.25,0.7) (0.81,0.69) rectangle (1,0.7) (0.82,0.7) rectangle (1,0.71) (0,0.7) rectangle (0.24,0.72) (0.83,0.71) rectangle (1,0.72) (0.84,0.72) rectangle (1,0.73) (0.83,0.73) rectangle (1,0.74) (0,0.72) rectangle (0.23,0.75) (0.85,0.74) rectangle (1,0.76) (0,0.75) rectangle (0.22,0.77) (0.87,0.76) rectangle (1,0.77) (0.88,0.77) rectangle (1,0.78) (0.89,0.78) rectangle (1,0.79) (0,0.77) rectangle (0.21,0.8) (0.9,0.79) rectangle (1,0.81) (0.94,0.81) rectangle (1,0.82) (0.91,0.81) rectangle (0.92,0.82) (0.95,0.82) rectangle (1,0.83) (0.96,0.83) rectangle (1,0.84) (0.97,0.84) rectangle (1,0.85) (0.98,0.85) rectangle (1,0.86) (0.99,0.86) rectangle (1,0.87) (0,0.8) rectangle (0.2,0.9) (0,0.9) rectangle (0.19,0.92) (0,0.92) rectangle (0.18,0.96) (0,0.96) rectangle (0.17,1);
+	\draw[adaG, line join=round] (0.163,1) -- (0.168,0.97) -- (0.175,0.96) -- (0.177,0.94) -- (0.191,0.9) -- (0.191,0.88) -- (0.198,0.86) -- (0.203,0.81) -- (0.212,0.79) -- (0.219,0.76) -- (0.233,0.73) -- (0.243,0.69) -- (0.251,0.68) -- (0.248,0.66) -- (0.259,0.62) -- (0.27,0.613) -- (0.28,0.593) -- (0.29,0.59) -- (0.276,0.55) -- (0.274,0.53) -- (0.267,0.51) -- (0.271,0.5) -- (0.271,0.48) -- (0.264,0.46) -- (0.264,0.45) -- (0.22,0.415) -- (0.212,0.4) -- (0.198,0.39) -- (0.186,0.33) -- (0.18,0.318) -- (0.168,0.31) -- (0.166,0.3) -- (0.16,0.296) -- (0.131,0.29) -- (0.113,0.28) -- (0.083,0.26) -- (0.04,0.216) -- (0,0.191) (0.317,0) -- (0.336,0.05) -- (0.344,0.06) -- (0.346,0.07) -- (0.376,0.13) -- (0.397,0.15) -- (0.407,0.19) -- (0.42,0.214) -- (0.437,0.22) -- (0.45,0.238) -- (0.47,0.242) -- (0.49,0.253) -- (0.53,0.258) -- (0.54,0.254) -- (0.56,0.254) -- (0.59,0.261) -- (0.61,0.248) -- (0.66,0.238) -- (0.68,0.239) -- (0.698,0.23) -- (0.7,0.221) -- (0.713,0.22) -- (0.722,0.2) -- (0.721,0.19) -- (0.728,0.17) -- (0.733,0.16) -- (0.743,0.15) -- (0.748,0.13) -- (0.748,0.11) -- (0.743,0.09) -- (0.752,0.08) -- (0.792,0) (1,0.429) -- (0.99,0.427) -- (0.96,0.404) -- (0.928,0.39) -- (0.922,0.38) -- (0.91,0.382) -- (0.89,0.372) -- (0.868,0.37) -- (0.85,0.338) -- (0.843,0.31) -- (0.84,0.308) -- (0.836,0.31) -- (0.833,0.32) -- (0.8,0.375) -- (0.775,0.4) -- (0.77,0.41) -- (0.744,0.43) -- (0.72,0.454) -- (0.71,0.46) -- (0.69,0.464) -- (0.683,0.47) -- (0.676,0.5) -- (0.684,0.52) -- (0.685,0.53) -- (0.681,0.54) -- (0.688,0.56) -- (0.688,0.57) -- (0.682,0.59) -- (0.687,0.6) -- (0.708,0.61) -- (0.73,0.642) -- (0.74,0.641) -- (0.76,0.671) -- (0.78,0.675) -- (0.79,0.691) -- (0.8,0.691) -- (0.82,0.704) -- (0.835,0.72) -- (0.84,0.735) -- (0.85,0.751) -- (0.86,0.755) -- (0.89,0.785) -- (0.905,0.81) -- (0.92,0.82) -- (0.93,0.821) -- (0.94,0.817) -- (1,0.871);
+	\adaX{0.485}{0.728}{0.1}
+	\adaX{0.604}{0.389}{0.1}
+	\adaX{0.307}{0.348}{0.1}
+	\adaX{0.244}{0.152}{0.1}
+	\adaX{0.915}{0.077}{0.1}
+	\adaO{0.767}{0.535}{0.1}
+	\adaO{0.085}{0.435}{0.1}
+	\adaO{0.132}{0.474}{0.1}
+	\adaO{0.579}{0.136}{0.1}
+	\adaO{0.506}{0.113}{0.1}}
+
+% \valSelectFlow: the deck's `model selection by best E_val' diagram (210
+% slide 10, first drawn in 15).  D splits into D_train and D_val; each H_m
+% meets D_train to give g_m^-, which meets D_val to give E_m; the best
+% (H_m*, E_m*) meets D again to give g_m*.  Coordinates were measured off
+% the deck in units of 1/100 of its picture.
+%   valset   — pink rounded box for a model or a data set
+%   valjoin  — the dot where a data line meets a learning arrow
+%   valframe — the pale red frame around everything but the output g_m*
+\tikzset{
+	valset/.style={fill=red!25, rounded corners=2pt, inner sep=2pt},
+	valjoin/.style={circle, fill=black, inner sep=0pt, minimum size=3.2pt},
+	valframe/.style={draw=red, fill=red!4},
+	valarrow/.style={-{Stealth[length=2mm]}, line width=0.8pt},
+	valline/.style={line width=0.4pt},
+}
+\newcommand{\valSelectFlow}[1][0.95]{%
+	\begin{tikzpicture}[x=#1cm, y=-#1cm, font=\small]
+		\draw[valframe] (1.17,0.62) rectangle (7.03,6.30);
+		\foreach \x/\m in {3.50/1, 4.77/2, 6.42/M}
+			\node[valset] (H\m) at (\x,1.03) {\(\mathcal{H}_{\m}\)};
+		\node at (5.55,1.03) {\(\cdots\)};
+		\node[valset] (Dtr) at (1.90,1.70) {\(\Dtrain\)};
+		\node[valset] (Dv) at (2.55,3.15) {\(\Dval\)};
+		\node[valset] (D) at (1.78,5.90) {\(\mathcal{D}\)};
+		\draw[valline] (Dtr.east) -- (6.45,1.70);
+		\draw[valline] (Dv.east) -- (6.45,3.15);
+		\foreach \x/\m in {3.52/1, 4.82/2, 6.45/M}{
+			\node (g\m) at (\x,2.58) {\(g_{\m}^-\)};
+			\node (E\m) at (\x,4.05) {\(E_{\m}\)};
+			\draw[valarrow] (H\m.south -| g\m) -- (g\m);
+			\draw[valarrow] (g\m) -- (E\m);
+			\node[valjoin] at (\x,1.70) {};
+			\node[valjoin] at (\x,3.15) {};}
+		\node at (5.55,2.58) {\(\cdots\)};
+		\node at (5.55,4.05) {\(\cdots\)};
+		\draw[decorate, decoration={brace, mirror, amplitude=5pt},
+			line width=0.8pt] (3.15,4.30) -- (6.85,4.30);
+		\node[font=\footnotesize] at (5.00,4.82) {pick the best};
+		\node (best) at (5.00,5.30) {\((\mathcal{H}_{m^*},\ E_{m^*})\)};
+		\draw[valarrow] (1.85,5.65) -- (Dtr.south -| 1.85,0);
+		\draw[valarrow] (1.85,5.08) -- (2.57,5.08) -- (Dv.south -| 2.57,0);
+		\draw[valline] (D.east) -- (5.00,5.90);
+		\draw[valarrow] (best) -- (5.00,6.70) node[below] {\(g_{m^*}\)};
+		\node[valjoin] at (5.00,5.90) {};
+	\end{tikzpicture}}
 
 % Algorithm Env
 \usepackage[linesnumbered,lined,vlined,ruled,commentsnumbered,resetcount,algochapter]{algorithm2e}

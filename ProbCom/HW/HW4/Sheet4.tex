@@ -119,7 +119,7 @@ For example, the $2$-SAT formula $(x\vee y)\wedge(x\vee\neg y)\wedge(\neg x\vee 
 
 \paragraph{Exercise 1}  Let $G$ be a graph, and suppose every vertex $v \in V(G)$ is assigned a list $L(v)$ of at least $10d$ colours, for some $d \ge 1$. Show that if, for every vertex $v$ and colour $c \in L(v)$, there are at most $d$ neighbours $u$ of $v$ such that $c \in L(u)$ as well, then there is a proper colouring $\varphi$ of the vertices of $G$ such that $\varphi(v) \in L(v)$ for every vertex $v$.
 
-\begin{solution}
+\begin{solution}[(to be graded; provided by Chang)]
 Number the vertices $V(G)=\{v_1,\dots,v_n\}$. Let $\ell\coloneqq\lceil10d\rceil$, and for each $i$ choose a sublist $L_i\subseteq L(v_i)$ with $|L_i|=\ell$. The hypothesis still holds for the $L_i$: for $c\in L_i$, every neighbour $v_j$ with $c\in L_j$ also has $c\in L(v_j)$, so there are at most $d$ of them. A proper colouring with $\varphi(v_i)\in L_i$ also has $\varphi(v_i)\in L(v_i)$.
 
 \emph{Random colouring.} Each $v_i$ picks $\varphi(v_i)\in L_i$ uniformly at random, independently. For $i<j$ with $v_iv_j\in E(G)$ and a colour $c\in L_i\cap L_j$ let
@@ -213,25 +213,51 @@ leaves within distance $k$. Here $r=O(\log^2k)$ and $q\le \frac{L\ln k}{k}+2^{-L
 
 \paragraph{Exercise 3}  Let $G$ be a graph with a vertex colouring $\varphi: V(G) \to [r]$. We say a path $P = v_1 v_2 \hdots v_{2k-1} v_{2k}$ of even order is \emph{periodic} if $\varphi(v_j) = \varphi(v_{j+k})$ for every $1 \le j \le k$. Prove that there is some constant $r$ such that every graph $G$ with maximum degree $5$ has an $r$-colouring in which there are no periodic paths of even order.
 
-\begin{solution}
-We show that $r\coloneqq272$ works. Let $\Delta\coloneqq5$, so $4e\Delta^2=100e<272$. Colour each vertex uniformly from $[r]$, independently. For a path $P$ of order $2k$ (a set of $2k$ distinct vertices with a path order, $k\ge1$) let $A_P\coloneqq\{P\text{ is periodic}\}$. Reversing $P$ gives the same conditions $\varphi(v_j)=\varphi(v_{j+k})$, so $A_P$ depends only on the path, not its direction. The $k$ conditions $\varphi(v_j)=\varphi(v_{j+k})$ concern disjoint pairs of independent colours, and each holds with probability $\frac1r$, so
+\begin{solution}[(to be graded; provided by Huang)]
+Write $\Delta(G)$ for the maximum degree of $G$. We prove the statement for all graphs $G$ with $\Delta(G)\le 5$ at once, which in particular covers $\Delta(G)=5$. Set $\Delta\coloneqq5$ and $r\coloneqq272$; note $4e\Delta^2=100e\approx271.8<272$. Fix a graph $G$ with $\Delta(G)\le\Delta$, so every vertex has at most $\Delta$ neighbours.
+
+\emph{Events.} Colour each vertex uniformly from $[r]$, independently. For $k\ge1$, a path of order $2k$ is a set of $2k$ distinct vertices with a path order $P=v_1v_2\cdots v_{2k}$. Let $A_P\coloneqq\{P\text{ is periodic}\}$. Reversing $P$ gives the same conditions $\varphi(v_j)=\varphi(v_{j+k})$, so $A_P$ depends only on the path, not its direction. The $k$ conditions $\varphi(v_j)=\varphi(v_{j+k})$, $1\le j\le k$, concern $k$ disjoint pairs of vertices. So they are independent, and each holds with probability $\frac1r$. Hence
 \[
 	\Prob(A_P)=r^{-k}.
 \]
+Since $G$ is finite, there are finitely many events $A_P$.
 
-\emph{Counting paths.} A path of order $m$ through a fixed vertex $v$ is given by a sequence $(u_1,\dots,u_m)$ with $u_i=v$ for some $i$. There are $m$ choices of $i$, and then each of the other $m-1$ vertices, listed outwards from $v$, is a neighbour of the previous one, with $\le\Delta$ choices. So at most $m\Delta^{m-1}$ paths of order $m$ contain $v$.
-
-\emph{Dependency digraph.} $A_P$ is determined by the colours on $V(P)$, so it is mutually independent of $\{A_Q:V(Q)\cap V(P)=\varnothing\}$. Join $A_P$ to all $A_Q$, $Q\ne P$, with $V(Q)\cap V(P)\neq\varnothing$. By the count above, for $|P|=2k$ and each $j\ge1$, $A_P$ has at most $2k\cdot 2j\,\Delta^{2j-1}$ out-neighbours $A_Q$ with $|Q|=2j$.
-
-\emph{General LLL.} Put $x_Q\coloneqq x_j\coloneqq(2\Delta)^{-2j}\le\frac1{100}$ for $|Q|=2j$. Using $1-x\ge e^{-2x}$ for $x\in[0,\frac12]$ and $\sum_{j\ge1}j4^{-j}=\frac49$,
+\emph{Counting paths.} Fix a vertex $v$ and $m\ge1$. Every path of order $m$ containing $v$ can be written as a sequence $(u_1,\dots,u_m)$ with $u_i=v$ for some $i$. There are $m$ choices of $i$. Then $u_{i+1},\dots,u_m$ (in this order) and $u_{i-1},\dots,u_1$ (in this order) are each a neighbour of the vertex chosen before it, so each has at most $\Delta$ choices. Therefore
 \[
-	\prod_{(P,Q)\in E(\Gamma)}(1-x_Q) \ge \exp\Bigl(-2\sum_{j\ge1}4kj\,\Delta^{2j-1}(2\Delta)^{-2j}\Bigr) = \exp\Bigl(-\frac{8k}{\Delta}\sum_{j\ge1}j4^{-j}\Bigr) = e^{-\frac{32k}{9\Delta}} \ge e^{-k}.
+	\#\{\text{paths } Q \text{ of order } m \text{ with } v\in V(Q)\} \le m\,\Delta^{m-1}.
 \]
-So for $|P|=2k$,
+
+\emph{Dependency digraph.} $A_P$ is determined by the colours on $V(P)$, so it is mutually independent of $\{A_Q:V(Q)\cap V(P)=\varnothing\}$. Let $\Gamma$ be the digraph on the events in which $(A_P,A_Q)\in E(\Gamma)$ whenever $Q\ne P$ and $V(Q)\cap V(P)\neq\varnothing$. This is a dependency digraph. For a path $P$ of order $2k$ and $j\ge1$ let
 \[
-	x_P\prod_{(P,Q)\in E(\Gamma)}(1-x_Q) \ge (2\Delta)^{-2k}e^{-k} = (4e\Delta^2)^{-k} = (100e)^{-k} \ge r^{-k} = \Prob(A_P).
+	N_j(P)\coloneqq\#\{Q:\ |V(Q)|=2j,\ Q\ne P,\ V(Q)\cap V(P)\ne\varnothing\}.
 \]
-By the general LLL, with positive probability no $A_P$ occurs, i.e.\ some $272$-colouring has no periodic path of even order. The same argument works for maximum degree $\le 5$ as well.
+Each such $Q$ contains at least one of the $2k$ vertices of $P$. Applying the count above with $m=2j$ to each $v\in V(P)$ gives
+\[
+	N_j(P) \le \sum_{v\in V(P)}\#\{Q:\ |V(Q)|=2j,\ v\in V(Q)\} \le 2k\cdot 2j\,\Delta^{2j-1} = 4kj\,\Delta^{2j-1}.
+\]
+
+\emph{General LLL.} For a path $Q$ of order $2j$ put $x_Q\coloneqq x_j\coloneqq(2\Delta)^{-2j}$. Then $0<x_j\le(2\Delta)^{-2}=\frac1{100}$. We use two facts:
+\begin{itemize}
+	\item $1-x\ge e^{-2x}$ for $x\in[0,\frac12]$;
+	\item $\sum_{j\ge1}j\,4^{-j}=\dfrac49$. Indeed, for $|y|<1$ the geometric series $\sum_{j\ge0}y^j=\frac1{1-y}$ converges absolutely, so it can be differentiated term by term: $\sum_{j\ge1}j\,y^{j-1}=\frac1{(1-y)^2}$. Multiplying by $y$ gives $\sum_{j\ge1}j\,y^j=\frac{y}{(1-y)^2}$, and $y=\frac14$ gives $\frac{1/4}{(3/4)^2}=\frac{1/4}{9/16}=\frac49$.
+\end{itemize}
+Fix $P$ of order $2k$. Grouping the out-neighbours of $A_P$ by their order (only finitely many $N_j(P)$ are nonzero),
+\[
+	\prod_{(A_P,A_Q)\in E(\Gamma)}(1-x_Q) = \prod_{j\ge1}(1-x_j)^{N_j(P)} \ge \prod_{j\ge1}e^{-2x_jN_j(P)} = \exp\Bigl(-2\sum_{j\ge1}x_j\,N_j(P)\Bigr).
+\]
+Now we bound the sum in the exponent, using $N_j(P)\le 4kj\,\Delta^{2j-1}$:
+\[
+	\sum_{j\ge1}x_j\,N_j(P) \le \sum_{j\ge1}(2\Delta)^{-2j}\cdot 4kj\,\Delta^{2j-1} = \frac{4k}{\Delta}\sum_{j\ge1}j\,4^{-j} = \frac{4k}{\Delta}\cdot\frac49 = \frac{16k}{9\Delta}.
+\]
+Hence
+\[
+	\prod_{(A_P,A_Q)\in E(\Gamma)}(1-x_Q) \ge \exp\Bigl(-\frac{32k}{9\Delta}\Bigr) = e^{-\frac{32k}{45}} \ge e^{-k}.
+\]
+Therefore
+\[
+	x_P\prod_{(A_P,A_Q)\in E(\Gamma)}(1-x_Q) \ge (2\Delta)^{-2k}e^{-k} = (4e\Delta^2)^{-k} = (100e)^{-k} \ge 272^{-k} = \Prob(A_P).
+\]
+By the general LLL, with positive probability no $A_P$ occurs. So $G$ has a $272$-colouring with no periodic path of even order. As $G$ was an arbitrary graph with $\Delta(G)\le5$, the constant $r=272$ works for every graph of maximum degree $5$.
 \end{solution}
 
 \paragraph{Exercise 4} Given a map $\chi: [n] \to \{-1,1\}$, we write $\chi(F) = \sum_{i \in F} \chi(i)$ for a subset $F \subseteq [n]$. Given a family $\mathcal{F} \subseteq 2^{[n]}$ of subsets, we write $\chi(\mathcal{F}) = \max_{F \in \mathcal{F}} |\chi(F)|$. The \emph{discrepancy} of $\mathcal{F}$ is defined as $\mathrm{disc}(\mathcal{F}) = \min_{\chi} \chi(\mathcal{F})$.

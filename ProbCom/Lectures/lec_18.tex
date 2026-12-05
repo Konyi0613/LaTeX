@@ -1,0 +1,218 @@
+\chapter{Hypergraph Containers}
+
+\lecture{18}{4 Dec.}{}
+
+\begin{moral}
+    To bound the largest triangle-free subgraph of \(G(n, p)\), we take a union bound over triangle-free graphs. Counting all of them, or even only the maximal ones, gives far too many terms once \(p \to 0\).
+\end{moral}
+
+\section{Triangle-Free Graphs}\label{sec:triangle-free}
+
+\begin{recall}
+    By Mantel's theorem (\autoref{thm:mantel}), every triangle-free \(n\)-vertex graph \(G\) has \(e(G) \le \frac{n^{2}}{4}\). Equality holds for the complete bipartite graph \(K_{n/2, n/2}\).
+\end{recall}
+
+Mantel says that more than \(\frac{n^{2}}{4}\) edges force one triangle. In fact they force many.
+
+\begin{theorem}[Supersaturation for triangles]\label{thm:supersaturation}
+    Let \(G\) be an \(n\)-vertex graph with \(m\) edges, and let \(t(G)\) be the number of triangles in \(G\). Then
+    \[
+        t(G) \ge \frac{1}{3} \Bigl( \frac{4m^{2}}{n} - mn \Bigr) .
+    \]
+\end{theorem}
+
+\begin{proof}
+    For vertices \(x, y\), let \(d(x, y) \coloneqq \abs{N(x) \cap N(y)}\) be their number of common neighbors. Each edge \(xy\) lies in exactly \(d(x, y)\) triangles, and each triangle has \(3\) edges, so
+    \[
+        3 t(G) = \sum_{xy \in E(G)} d(x, y) .
+    \]
+    Since \(N(x), N(y) \subseteq V(G)\), we have \(\abs{N(x) \cap N(y)} \ge \abs{N(x)} + \abs{N(y)} - n\). Each vertex \(x\) is an endpoint of \(d(x)\) edges, so the term \(d(x)\) appears \(d(x)\) times in the sum. Hence
+    \[
+        3 t(G) \ge \sum_{xy \in E(G)} \bigl( d(x) + d(y) - n \bigr) = \sum_{x} d(x)^{2} - mn .
+    \]
+    By Cauchy--Schwarz and \(\sum_{x} d(x) = 2m\),
+    \[
+        \sum_{x} d(x)^{2} \ge \frac{1}{n} \Bigl( \sum_{x} d(x) \Bigr)^{2} = n \Bigl( \frac{2m}{n} \Bigr)^{2} = \frac{4m^{2}}{n} .
+    \]
+    So \(3 t(G) \ge \frac{4m^{2}}{n} - mn\).
+\end{proof}
+
+This implies Mantel's theorem. If \(G\) is triangle-free, then
+\[
+    0 = t(G) \ge \frac{1}{3} \Bigl( \frac{4m^{2}}{n} - mn \Bigr)
+    \iff n^{2} m \ge 4 m^{2}
+    \iff m \le \frac{n^{2}}{4} .
+\]
+
+\begin{corollary}\label{cor:supersaturation}
+    If \(e(G) \ge (\frac{1}{4} + \delta) n^{2}\), then \(t(G) \ge \frac{\delta}{3} n^{3}\).
+\end{corollary}
+
+\begin{proof}
+    The function \(m \mapsto \frac{4m^{2}}{n} - mn\) is increasing for \(m \ge \frac{n^{2}}{8}\). So by \autoref{thm:supersaturation} with \(m \ge (\frac{1}{4} + \delta) n^{2}\),
+    \[
+        t(G) \ge \frac{1}{3} \Bigl( 4 \Bigl( \frac{1}{4} + \delta \Bigr)^{2} n^{3} - \Bigl( \frac{1}{4} + \delta \Bigr) n^{3} \Bigr)
+        = \frac{1}{3} \bigl( \delta n^{3} + 4 \delta^{2} n^{3} \bigr)
+        \ge \frac{\delta n^{3}}{3} . \qedhere
+    \]
+\end{proof}
+
+So a graph with a constant fraction more edges than Mantel's bound has a constant fraction of all \(\binom{n}{3}\) possible triangles.
+
+\section{Triangle-Free Subgraphs of Random Graphs}\label{sec:triangle-free-random}
+
+\begin{question}\label{q:largest-triangle-free}
+    Given an arbitrary host graph \(G\), what does its largest triangle-free subgraph look like?
+\end{question}
+
+\begin{definition}\label{def:fK3}
+    \(f_{K_{3}}(G) \coloneqq \max \{ e(H) : H \subseteq G, \ K_{3} \not\subseteq H \}\).
+\end{definition}
+
+For \(G = K_{n}\), Mantel's theorem gives
+\[
+    f_{K_{3}}(K_{n}) = \Bigl\lfloor \frac{n^{2}}{4} \Bigr\rfloor \sim \frac{1}{2} \binom{n}{2} = \frac{1}{2} e(K_{n}) .
+\]
+
+\begin{proposition}\label{prop:fK3-half}
+    For every graph \(G\), \(f_{K_{3}}(G) \ge \frac{1}{2} e(G)\).
+\end{proposition}
+
+\begin{proof}
+    Bipartite graphs are triangle-free. By \autoref{prop:max-cut-half} (max-cut), \(G\) has a bipartite subgraph with at least \(\frac{1}{2} e(G)\) edges.
+\end{proof}
+
+The bound can be far from the truth: if \(G = C_{5}\), then \(G\) is itself triangle-free, so \(f_{K_{3}}(G) = e(G)\), although its largest bipartite subgraph has only \(4\) edges.
+
+\subsection{The Range of \texorpdfstring{\(p\)}{p}}\label{sec:fK3-range}
+
+\begin{question}\label{q:fK3-half}
+    When do we have \(f_{K_{3}}(G) = (\frac{1}{2} + o(1)) e(G)\)? What if \(G \sim G(n, p)\)?
+\end{question}
+
+\begin{itemize}
+    \item \(p \ll \frac{1}{n}\). Then \(\mathbb{E}[t(G)] = p^{3} \binom{n}{3} \le (pn)^{3} = o(1)\), so with high probability \(G\) is triangle-free by Markov, and \(f_{K_{3}}(G) = 1 \cdot e(G)\).
+    \item \(p \ll \frac{1}{\sqrt{n}}\). Then
+    \[
+        \mathbb{E}[e(G)] = p \binom{n}{2} \sim \frac{1}{2} p n^{2} ,
+        \qquad
+        \mathbb{E}[t(G)] = p^{3} \binom{n}{3} \ll p n^{2} ,
+    \]
+    since \(\frac{p^{3} n^{3}}{p n^{2}} = p^{2} n \to 0\). By alterations, deleting one edge from each triangle leaves a triangle-free subgraph, so
+    \[
+        f_{K_{3}}(G) \ge e(G) - t(G) = (1 - o(1)) e(G)
+    \]
+    with high probability (\(e(G)\) is concentrated around its mean, and \(t(G) = o(pn^{2})\) by Markov).
+    \item \(p = 1\). Then \(G = K_{n}\) and \(f_{K_{3}}(G) = (\frac{1}{2} + o(1)) e(G)\).
+\end{itemize}
+
+So as \(p\) grows from \(\frac{1}{\sqrt{n}}\) to \(1\), the ratio \(f_{K_{3}}(G) / e(G)\) drops from \(1\) to \(\frac{1}{2}\). At \(p \approx \frac{1}{\sqrt{n}}\), the expected numbers of triangles and of edges are of the same order. The next theorem says that the drop happens right there.
+
+\begin{theorem}[Frankl--R\"odl, 1986]\label{thm:frankl-rodl}
+    There is \(C > 0\) such that if \(p \ge \frac{C}{\sqrt{n}}\) and \(G \sim G(n, p)\), then with high probability
+    \[
+        f_{K_{3}}(G) = \Bigl( \frac{1}{2} + o(1) \Bigr) e(G) .
+    \]
+\end{theorem}
+
+By \autoref{prop:fK3-half}, only the upper bound needs proof.
+
+\subsection{A First Moment Attempt}\label{sec:fK3-first-moment}
+
+Fix \(\varepsilon > 0\) and suppose \(m = (\frac{1}{2} + \varepsilon) p \binom{n}{2}\). We want to show that \(G \sim G(n, p)\) has no triangle-free subgraph with \(m\) edges. Let \(X_{m}\) be the number of \(m\)-edge triangle-free subgraphs of \(G\). Then
+\[
+    \mathbb{E}[X_{m}] = \sum_{\substack{H \text{ triangle-free} \\ e(H) = m}} \mathbb{P}(H \subseteq G) = \sum_{\substack{H \text{ triangle-free} \\ e(H) = m}} p^{m} .
+\]
+Every subgraph of \(K_{n/2, n/2}\) is triangle-free, and \(K_{n/2, n/2}\) has \(\frac{n^{2}}{4}\) edges. So, using \(\binom{N}{m} \approx (\frac{eN}{m})^{m}\) for \(m \ll N\),
+\[
+    \mathbb{E}[X_{m}] \ge \binom{n^{2}/4}{m} p^{m} \approx \Bigl( \frac{e n^{2} p}{4m} \Bigr)^{m} .
+\]
+This tends to \(0\) only if
+\[
+    m > e p \frac{n^{2}}{4} = \Bigl( \frac{e}{2} + o(1) \Bigr) p \binom{n}{2} .
+\]
+Since \(\frac{e}{2} > 1\), the first moment cannot even beat the trivial bound \(f_{K_{3}}(G) \le e(G)\).
+
+The problem is overcounting. The graph \(G \cap K_{n/2, n/2}\) is triangle-free with \(\operatorname{Bin}(\frac{n^{2}}{4}, p) \approx \frac{1}{4} p n^{2}\) edges, and \(X_{m}\) counts every one of its \(m\)-edge subgraphs separately. It is better to fix a large triangle-free graph \(H\) and ask only whether \(e(H \cap G) \sim \operatorname{Bin}(e(H), p)\) reaches \(m\).
+
+\subsection{Maximal Triangle-Free Graphs}\label{sec:maximal-triangle-free}
+
+Every triangle-free graph on \([n]\) is contained in a \emph{maximal} triangle-free graph on \([n]\), one to which no edge can be added without creating a triangle. There are much fewer maximal triangle-free graphs than triangle-free graphs: all \(2^{n^{2}/4}\) subgraphs of \(K_{n/2, n/2}\) are triangle-free, but they lie in a single maximal one.
+
+Still, there are many maximal triangle-free graphs. Split \([n]\) into two halves of \(\frac{n}{2}\) vertices. On the left half, put a perfect matching of \(\frac{n}{4}\) edges. The right half has no edges. For each right vertex \(x\) and each matching edge \(uv\), choose independently one of \(\{ x, u \}\) or \(\{ x, v \}\) as an edge (\autoref{fig:maximal-triangle-free}).
+
+\begin{figure}[ht]
+    \centering
+    \begin{tikzpicture}[thick, every node/.style={font=\small}, dot/.style={circle, fill, inner sep=1.2pt}]
+        \draw[gray] (0,0) ellipse (0.6 and 2);
+        \draw[gray] (4,0) ellipse (0.6 and 2);
+        \foreach \i/\y in {1/1.5, 2/0.5, 3/-0.5, 4/-1.5} {
+            \node[dot] (u\i) at (0,\y+0.25) {};
+            \node[dot] (v\i) at (0,\y-0.25) {};
+            \draw (u\i) -- (v\i);
+        }
+        \node[left] at (u2) {\(u\)};
+        \node[left] at (v2) {\(v\)};
+        \foreach \j/\y in {1/1.4, 2/0.5, 3/-0.4, 4/-1.3} {
+            \node[dot] (x\j) at (4,\y) {};
+        }
+        \node[right] at (x2) {\(x\)};
+        \draw[gray!70] (x1) -- (u1); \draw[gray!70] (x1) -- (v2); \draw[gray!70] (x1) -- (u3);
+        \draw (x2) -- (u2); \draw[gray!70] (x2) -- (v1); \draw[gray!70] (x2) -- (v4);
+        \draw[gray!70] (x3) -- (u4); \draw[gray!70] (x3) -- (v3);
+        \draw[gray!70] (x4) -- (v4); \draw[gray!70] (x4) -- (u3);
+        \draw[decorate, decoration={brace, amplitude=6pt}] (-1,-2) -- (-1,2) node[midway, left=8pt] {\(\frac{n}{4}\) edges};
+        \draw[decorate, decoration={brace, amplitude=6pt}] (5,2) -- (5,-2) node[midway, right=8pt] {\(\frac{n}{2}\) vertices};
+    \end{tikzpicture}
+    \caption{Each right vertex \(x\) joins exactly one endpoint of each matching edge \(uv\) (only some cross edges are drawn).}
+    \label{fig:maximal-triangle-free}
+\end{figure}
+
+These graphs are triangle-free. The right half is independent, and the only edges on the left are matching edges. So a triangle would consist of a matching edge \(uv\) and a right vertex \(x\) joined to both \(u\) and \(v\), which never happens. One can check that most of these graphs are maximal. There are \(\frac{n}{2} \cdot \frac{n}{4} = \frac{n^{2}}{8}\) independent binary choices, which gives about \(2^{n^{2}/8}\) maximal triangle-free graphs.
+
+\begin{fact}\label{fact:maximal-triangle-free-count}
+    The number of maximal triangle-free graphs on \([n]\) is \(2^{(1 + o(1)) \frac{n^{2}}{8}}\).
+\end{fact}
+
+\subsection{A Chernoff Bound for Sparse Binomials}\label{sec:chernoff-sparse}
+
+We need the probability that \(\operatorname{Bin}(\frac{n^{2}}{4}, p)\) exceeds its mean by a constant factor. We use the following bound without proof.
+
+\begin{theorem}[Chernoff-type bound for binomials]\label{thm:chernoff-sparse}
+    If \(X \sim \operatorname{Bin}(m, p)\) and \(\delta > 0\), then
+    \[
+        \mathbb{P}\bigl( X \ge (1 + \delta) mp \bigr) < e^{-\frac{\delta^{2}}{2(1 + \delta)} mp} .
+    \]
+\end{theorem}
+
+Compare with the standard Chernoff bound. Writing \(X - mp\) as a sum of \(m\) independent centered variables with values in \([-1, 1]\), \autoref{thm:chernoff-general} with \(a = \delta mp\) gives
+\[
+    \mathbb{P}\bigl( X \ge (1 + \delta) mp \bigr) \le e^{-\frac{(\delta mp)^{2}}{2m}} = e^{-\frac{\delta^{2} m p^{2}}{2}} .
+\]
+The exponent there has \(p^{2}\) instead of \(p\). For small \(p\), \autoref{thm:chernoff-sparse} is much stronger.
+
+\subsection{The Union Bound over Maximal Graphs}\label{sec:fK3-union-bound}
+
+Now let \(m = (\frac{1}{4} + \varepsilon) p n^{2}\). Then
+\begin{align*}
+    &\mathbb{P}\bigl( G \text{ has an } m\text{-edge } K_{3}\text{-free subgraph} \bigr) \\
+    &\quad= \mathbb{P}\bigl( \exists\, m\text{-edge triangle-free graph whose edges are all in } G \bigr) \\
+    &\quad= \mathbb{P}\bigl( \exists \text{ maximal triangle-free } H \text{ with at least } m \text{ edges in } G \bigr) \\
+    &\quad\le \sum_{\substack{H \text{ maximal} \\ \text{triangle-free}}} \mathbb{P}\bigl( e(H \cap G) \ge m \bigr)
+    = \sum_{H} \mathbb{P}\bigl( \operatorname{Bin}(e(H), p) \ge m \bigr) \\
+    &\quad\le \bigl( \#\text{ maximal } K_{3}\text{-free graphs} \bigr) \cdot \underbrace{\mathbb{P}\Bigl( \operatorname{Bin}\Bigl( \frac{n^{2}}{4}, p \Bigr) \ge m \Bigr)}_{(\ast)} .
+\end{align*}
+The second equality holds because every triangle-free graph lies in a maximal one. The last step uses \(e(H) \le \frac{n^{2}}{4}\) by Mantel, and that \(\mathbb{P}(\operatorname{Bin}(N, p) \ge m)\) increases with \(N\).
+
+The mean of \(\operatorname{Bin}(\frac{n^{2}}{4}, p)\) is \(\frac{1}{4} p n^{2}\), and \(m = (1 + 4\varepsilon) \cdot \frac{1}{4} p n^{2}\). So by \autoref{thm:chernoff-sparse} with \(\delta = 4\varepsilon\),
+\[
+    (\ast) \le e^{-\frac{16 \varepsilon^{2}}{2(1 + 4\varepsilon)} \cdot \frac{1}{4} p n^{2}} = e^{-c \varepsilon^{2} p n^{2}} ,
+    \qquad c = \frac{2}{1 + 4\varepsilon} .
+\]
+Together with \autoref{fact:maximal-triangle-free-count},
+\[
+    \mathbb{P}\bigl( G \text{ has an } m\text{-edge } K_{3}\text{-free subgraph} \bigr)
+    \le 2^{(1 + o(1)) \frac{n^{2}}{8}} e^{-c \varepsilon^{2} p n^{2}}
+    = \exp\Bigl( \Bigl( \frac{\ln 2}{8} + o(1) - c \varepsilon^{2} p \Bigr) n^{2} \Bigr) .
+\]
+This tends to \(0\) only if \(c \varepsilon^{2} p > \frac{\ln 2}{8}\), i.e.\ only for \(p\) bounded below by a constant depending on \(\varepsilon\). For \(p = \frac{C}{\sqrt{n}}\), there are far too many maximal triangle-free graphs for this union bound.

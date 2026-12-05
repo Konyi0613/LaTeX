@@ -1,0 +1,813 @@
+\chapter{Decision Tree}
+\lecture{24}{18 \& 25 Nov.}{}
+
+\begin{prev}
+    AdaBoost (\autoref{alg:adaboost}) learns its \(g_t\) one after another
+    and mixes them linearly, \(G(\bm{x}) = \sign \bigl( \sum_t \alpha_t
+    g_t(\bm{x}) \bigr)\). The vote \(\alpha_t\) of each \(g_t\) is a number:
+    it is the same for every input \(\bm{x}\).
+\end{prev}
+
+Conditional aggregation (\autoref{sec:agg-motivation}) lets the vote depend
+on the input:
+\[
+    G(\bm{x}) = \sum_t q_t(\bm{x}) \, g_t(\bm{x}) .
+\]
+Stacking
+achieves this as a blending method, after the \(g_t\) are given. This
+chapter studies a learning model that does it while learning the \(g_t\):
+the decision tree. It fills the last empty cell of the aggregation table.
+
+\section{Decision Tree Hypothesis}\label{sec:dtree-hyp}
+
+\source{slides p.2--6}
+
+\subsection{What We Have Done}
+
+Blending aggregates \hlr{after getting \(g_t\)}; learning aggregates
+\hlb{as well as getting \(g_t\)}. With bagging and AdaBoost from the last two
+chapters, the table of \autoref{sec:bagging} now reads:
+
+\begin{center}
+    \solidrules
+    \begin{tabular}{c||c|c}
+        \toprule
+        aggregation type & \hlr{blending} & \hlb{learning}\\
+        \midrule
+        uniform & voting/averaging & \hlb{Bagging}\\
+        non-uniform & linear & \hlb{AdaBoost}\\
+        \hlo{\textbf{conditional}} & stacking & \hlb{\textbf{Decision Tree}}\\
+        \bottomrule
+    \end{tabular}
+\end{center}
+
+\begin{moral}
+    \hlb{\textbf{Decision tree}}: a traditional learning model that realizes
+    \hlo{\textbf{conditional aggregation}}.
+\end{moral}
+
+\subsection{Decision Tree for Watching MOOC Lectures}
+
+Here is a decision tree that decides whether to watch a MOOC lecture
+tonight. Start at the top node and answer its question. Follow the arrow
+of the answer to the next node. Repeat until a leaf is reached. The leaf
+says \textbf{Y} (watch) or \textbf{N} (do not watch).
+
+\begin{center}
+    \moocTree
+\end{center}
+
+For example, suppose you quit work between 18:30 and 21:30. The root sends
+you down the middle arrow, straight to the leaf \textbf{Y}. Suppose instead
+you quit after 21:30 and the deadline is more than 2 days away. Then the path
+goes right, then left, and ends at \textbf{N}.
+
+Each leaf is the end of exactly one path from the root, so a tree with \(T\)
+leaves has \(T\) paths. Written as an aggregation,
+\[
+    G(\bm{x}) = \sum_{t=1}^T \hlo{q_t(\bm{x})} \cdot \hlb{g_t(\bm{x})} .
+\]
+\begin{itemize}
+    \item \hlb{\textbf{Base hypothesis \(g_t(\bm{x})\)}}: the leaf at the end
+        of path \(t\), a \hlb{\textbf{constant}} here (Y or N).
+    \item \hlo{\textbf{Condition \(q_t(\bm{x})\)}}: \(\llbracket \bm{x}
+        \text{ is on path } t \rrbracket\).
+    \item The internal nodes are usually \hlr{\textbf{simple}}: each asks one
+        easy question, like the three diamonds above.
+\end{itemize}
+Every \(\bm{x}\) lies on exactly one path. So exactly one \(q_t(\bm{x})\)
+equals \(1\), all others are \(0\), and \(G(\bm{x})\) is the leaf that
+\(\bm{x}\) reaches. The vote \(q_t(\bm{x})\) depends on \(\bm{x}\): this is
+conditional aggregation in its simplest form, where the condition picks a
+single \(g_t\).
+
+\begin{moral}
+    Decision tree: arguably one of the most \hlo{\textbf{human-mimicking
+    models}}.
+\end{moral}
+
+\subsection{Recursive View of Decision Tree}
+
+The formula above is the \textbf{path view}:
+\[
+    G(\bm{x}) = \sum_{t=1}^T \hlo{\llbracket \bm{x} \text{ on path } t
+    \rrbracket} \cdot \hlb{\mathrm{leaf}_t(\bm{x})} .
+\]
+There is a second way to read the same tree. Look only at the root. It
+splits the inputs into \(C\) groups, one per branch (\(C = 3\) for
+`quitting time?'). Below each branch hangs a smaller tree, which handles
+the inputs of that group. This gives the \textbf{recursive view}.
+
+\begin{center}
+    \begin{minipage}{0.47\textwidth}
+        \centering
+        \moocTree[0.72]
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.5\textwidth}
+        \begin{definition}[Recursive view]
+            \[
+                \hlp{G(\bm{x})} = \sum_{c=1}^C \hlr{\llbracket b(\bm{x}) = c
+                \rrbracket} \cdot \hlb{G_c(\bm{x})}
+            \]
+            \begin{itemize}
+                \item \(\hlp{G(\bm{x})}\): \hlp{full-tree} hypothesis;
+                \item \(\hlr{b(\bm{x})}\): \hlr{branching criteria};
+                \item \(\hlb{G_c(\bm{x})}\): \hlb{sub-tree} hypothesis at the
+                    \(c\)-th branch.
+            \end{itemize}
+        \end{definition}
+    \end{minipage}
+\end{center}
+
+In the example, \(b(\bm{x}) \in \{1, 2, 3\}\) is the answer to `quitting
+time?'. \(G_1\) is the tree under `has a date?', \(G_2\) is the single leaf
+Y, and \(G_3\) is the tree under `deadline?'. Each \(G_c\) is itself a
+decision tree, so the same formula applies to it again, until a sub-tree is
+just a leaf.
+
+\begin{moral}
+    \hlp{Tree} \(=\) (\hlr{root}, \hlb{sub-trees}), just like what
+    \hlo{\textbf{your data structure instructor would say :-)}}
+\end{moral}
+
+The recursive view is the one an algorithm can use: to learn a tree, learn
+the root \(b\), then learn each sub-tree in the same way.
+
+\subsection{Disclaimers about Decision Tree}
+
+Before the algorithm, a fair warning about what kind of model this is.
+
+\begin{center}
+    \begin{minipage}[t]{0.47\textwidth}
+        \textbf{Usefulness}
+        \begin{itemize}
+            \item human-explainable: \hlo{\textbf{widely used}} in
+                business/medical data analysis;
+            \item simple: \hlo{\textbf{even freshmen can implement one
+                :-)}};
+            \item efficient in prediction and \hlo{\textbf{training}}.
+        \end{itemize}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.47\textwidth}
+        \textbf{However\dots\dots}
+        \begin{itemize}
+            \item heuristic: mostly \hlo{\textbf{little theoretical}}
+                explanations;
+            \item heuristic\hlo{\textbf{s}}: `heuristics selection'
+                confusing to beginners;
+            \item arguably no single \hlo{\textbf{representative
+                algorithm}}.
+        \end{itemize}
+    \end{minipage}
+\end{center}
+
+Unlike the SVM or AdaBoost, there is no single objective that a decision tree
+provably optimizes. An algorithm is a collection of design choices, and
+different choices give different, equally valid algorithms. This chapter
+follows one of them, C\&RT.
+
+\begin{moral}
+    Decision tree: mostly \hlo{\textbf{heuristic but useful}} on its own.
+\end{moral}
+
+\Needspace{14\baselineskip}
+\begin{exercise}[Fun Time]
+    The following C-like code can be viewed as a decision tree of three
+    leaves.
+\begin{verbatim}
+if (income > 100000) return true;
+else {
+  if (debt > 50000) return false;
+  else return true;
+}
+\end{verbatim}
+    What is the output of the tree for \((\texttt{income}, \texttt{debt}) =
+    (98765, 56789)\)?
+    \begin{enumerate}[(1)]
+        \item true;
+        \item false;
+        \item \(98765\);
+        \item \(56789\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). You can simply trace the code. The tree expresses a complicated
+    boolean condition \(\llbracket \texttt{income} > 100000 \text{ or }
+    \texttt{debt} \le 50000 \rrbracket\).
+\end{proof}
+
+Here \(98765 \le 100000\), so the first test fails and the else-branch is
+taken. Then \(56789 > 50000\), so the result is false.
+
+\section{Decision Tree Algorithm}\label{sec:dtree-alg}
+
+\source{slides p.7--12}
+
+The recursive view \(\hlp{G(\bm{x})} = \sum_{c=1}^C \hlr{\llbracket
+b(\bm{x}) = c \rrbracket} \, \hlb{G_c(\bm{x})}\) turns directly into a
+recursive learning algorithm.
+
+\subsection{A Basic Decision Tree Algorithm}
+
+\begin{algorithm}[H]
+    \caption{A Basic Decision Tree Algorithm}\label{alg:dtree-basic}
+    \hlp{\textsf{DecisionTree}}\(\bigl( \text{data } \mathcal{D} =
+        \{(\bm{x}_n, y_n)\}_{n=1}^N \bigr)\):\\
+    \eIf{\green{termination criteria met}}{
+        \Return{\hlb{base hypothesis \(g_t(\bm{x})\)}}\;
+    }{
+        learn \hlr{branching criteria \(b(\bm{x})\)}\;
+        split \(\mathcal{D}\) to \hlo{\(C\)} parts
+            \(\hlo{\mathcal{D}_c} = \{(\bm{x}_n, y_n) : \hlr{b(\bm{x}_n)} =
+            c\}\)\;
+        build sub-tree \(\hlb{G_c} \gets
+            \hlp{\textsf{DecisionTree}}(\hlo{\mathcal{D}_c})\)\;
+        \Return \(\hlp{G(\bm{x})} = \sum_{c=1}^{C} \hlr{\llbracket b(\bm{x})
+            = c \rrbracket} \, \hlb{G_c(\bm{x})}\)\;
+    }
+\end{algorithm}
+
+Read it as follows.
+\begin{enumerate}
+    \item If the data at hand is good enough to stop, return a leaf: a base
+        hypothesis \(g_t\) learned from this data.
+    \item Otherwise, learn a branching criterion \(b\) for the root.
+    \item Use \(b\) to cut \(\mathcal{D}\) into \(C\) smaller data sets
+        \(\mathcal{D}_c\), one per branch.
+    \item Learn a whole sub-tree \(G_c\) on each \(\mathcal{D}_c\) by calling
+        the same function.
+    \item Put the root and the sub-trees together.
+\end{enumerate}
+Each recursive call sees less data than its caller. So the recursion goes
+down the tree, and the leaves are where it stops.
+
+\begin{moral}
+    Four choices: \hlo{number of branches}, \hlr{branching criteria},
+    \green{termination criteria}, \& \hlb{base hypothesis}.
+\end{moral}
+
+Every decision tree algorithm is this skeleton with these four blanks filled
+in. The rest of this section fills them in the C\&RT way.
+
+\subsection{Classification and Regression Tree (C\&RT)}
+
+C\&RT starts with \textbf{two simple choices}:
+\begin{itemize}
+    \item \(\hlo{C = 2}\) (binary tree): every internal node has two
+        branches.
+    \item \(\hlb{g_t(\bm{x})} = \Ein\)-optimal \hlb{constant}: a leaf
+        predicts one fixed value, the one with the smallest \(\Ein\) on
+        the data that reaches it.
+        \begin{itemize}
+            \item binary/multiclass classification (0/1 error):
+                \hlb{majority} of \(\{y_n\}\);
+            \item regression (squared error): \hlb{average} of \(\{y_n\}\).
+        \end{itemize}
+\end{itemize}
+
+These two constants are the ideal mini-targets of 0/1 and squared error
+(\autoref{prop:mini-target}), now applied to the finite data at the leaf
+instead of to \(P(y \mid \bm{x})\). Predicting the majority label makes the
+fewest 0/1 mistakes. Predicting the average gives the smallest sum of
+squared errors.
+
+\begin{moral}
+    Disclaimer: \hlp{\textbf{C\&RT}} here is based on \hlp{\textbf{selected
+    components}} \textbf{of CART\textsuperscript{TM} of California
+    Statistical Software}.
+\end{moral}
+
+\subsection{Branching in C\&RT: Purifying}
+
+With \(C = 2\) fixed and the leaves decided, two \textbf{more simple
+choices} settle the branching.
+\begin{itemize}
+    \item The simple internal node for \(C = 2\) is a \hlr{\textbf{\(\{1,
+        2\}\)-output decision stump}}: the decision stump of
+        \autoref{sec:adaboost-action}, but its output names a branch (\(1\)
+        or \(2\)) instead of a label (\(\pm 1\)).
+    \item The sub-trees should be `easier' to learn. So branch by
+        \hlp{\textbf{purifying}}: choose the stump whose two parts are each
+        as close as possible to containing a single label.
+\end{itemize}
+
+\begin{recall}
+    A decision stump looks at \textbf{one feature} \(x_i\) only:
+    \(h_{s, i, \theta}(\bm{x}) = s \cdot \sign(x_i - \theta)\). It is not a
+    general linear classifier \(\sign(\bm{w}^\top \bm{x} + b)\). In \(d\)
+    dimensions its boundary \(x_i = \theta\) is a hyperplane perpendicular
+    to axis \(i\). The \(\{1, 2\}\)-output version used here is
+    \[
+        h(\bm{x}) = \llbracket x_i \le \theta \rrbracket + 1 ,
+    \]
+    and learning it means searching over every feature \(i\) and every
+    threshold \(\theta\). So each branch of the tree is one axis-parallel
+    cut, and each leaf covers an axis-aligned box.
+\end{recall}
+
+In formula,
+\[
+    \hlr{b(\bm{x})} = \argmin_{\text{decision stumps } h(\bm{x})}
+    \sum_{c=1}^{\hlo{2}} \abs{\mathcal{D}_c \text{ with } h} \cdot
+    \hlr{\mathrm{impurity}}(\mathcal{D}_c \text{ with } h) .
+\]
+Here \(\mathcal{D}_c\) with \(h\) is the part of \(\mathcal{D}\) that
+\(h\) sends to branch \(c\), and \(\mathrm{impurity}\) measures how mixed the
+labels in a data set are; the next subsection defines it.
+
+Why multiply by the size \(\abs{\mathcal{D}_c}\)? Without it, a stump that
+cuts off a single example would look perfect: that one-example part has
+impurity \(0\), even though the other part is as mixed as before. With the
+weight, a part counts in proportion to how many examples it holds.
+
+\begin{moral}
+    \hlp{C\&RT}: \hlo{bi}-\hlr{\textbf{branching}} by
+    \hlp{\textbf{purifying}}.
+\end{moral}
+
+\subsection{Impurity Functions}
+
+Impurity measures how mixed the labels of \(\mathcal{D}\) are: \(0\) when all
+labels agree. The left column uses \(\Ein\) of the optimal constant. The right
+column, for classification only, writes impurity with the class fractions
+\(p_k = \frac{1}{N} \sum_{n=1}^N \llbracket y_n = k \rrbracket\).
+
+\begin{center}
+    \begin{minipage}[t]{0.48\textwidth}
+        \textbf{By \(\Ein\) of optimal \hlb{constant}}
+        \begin{itemize}
+            \item regression error:
+                \[
+                    \hlr{\mathrm{impurity}}(\mathcal{D}) = \frac{1}{N}
+                    \sum_{n=1}^N (y_n - \hlb{\bar{y}})^2
+                \]
+                with \(\hlb{\bar{y}}\) \(=\) \hlb{average} of \(\{y_n\}\);
+            \item classification error:
+                \[
+                    \hlr{\mathrm{impurity}}(\mathcal{D}) = \frac{1}{N}
+                    \sum_{n=1}^N \llbracket y_n \neq \hlb{y^*} \rrbracket
+                \]
+                with \(\hlb{y^*}\) \(=\) \hlb{majority} of \(\{y_n\}\).
+        \end{itemize}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \textbf{For classification}
+        \begin{itemize}
+            \item Gini index: \(\hlr{\mathrm{impurity}}(\mathcal{D}) =
+                {}\)
+                \[
+                    1 - \hlb{\sum_{k=1}^K} \left( \frac{\sum_{n=1}^N
+                    \llbracket y_n = k \rrbracket}{N} \right)^2
+                \]
+                --- \hlb{all \(k\)} considered together;
+            \item classification error:
+                \(\hlr{\mathrm{impurity}}(\mathcal{D}) = {}\)
+                \[
+                    1 - \max_{1 \le k \le K} \frac{\sum_{n=1}^N
+                    \llbracket y_n = k \rrbracket}{N}
+                \]
+                --- optimal \(\hlb{k = y^*}\) only.
+        \end{itemize}
+    \end{minipage}
+\end{center}
+
+Classification error appears in both columns as the same function: the
+majority \(y^*\) is the class with the largest fraction \(\max_k p_k\). For
+the \(\Ein\)-based impurities, \(\abs{\mathcal{D}_c} \cdot
+\mathrm{impurity}(\mathcal{D}_c)\) is the total error of the best leaf on
+\(\mathcal{D}_c\), so branching picks the stump whose two leaves make the
+fewest total errors.
+
+The Gini index, \(1 - \sum_k p_k^2\), is the chance that two random examples
+from \(\mathcal{D}\) have different labels. Classification error looks only
+at the majority class; Gini looks at all classes, so it also notices when the
+minority classes become purer.
+
+\begin{moral}
+    \hlr{\textbf{Popular}} choices: \hlr{\textbf{Gini}} for classification,
+    \hlr{\textbf{regression error}} for regression.
+\end{moral}
+
+\subsection{Termination in C\&RT}
+
+The last blank is when to stop. C\&RT keeps branching until it is
+\textbf{`forced' to terminate}:
+\begin{itemize}
+    \item \hlb{all \(y_n\) the same}: \(\hlr{\mathrm{impurity}} = 0
+        \Longrightarrow \hlb{g_t(\bm{x}) = y_n}\). The data is already pure,
+        and the leaf predicts that common label.
+    \item \hlr{\textbf{all \(\bm{x}_n\)}} the same: \hlr{\textbf{no decision
+        stumps}}. Every stump sends all examples to the same side, so no
+        stump can split \(\mathcal{D}\) into two non-empty parts.
+\end{itemize}
+
+\begin{moral}
+    \hlp{C\&RT}: \green{\textbf{fully-grown tree}} with \hlb{constant leaves}
+    that come from \hlo{bi}-\hlr{\textbf{branching}} by
+    \hlp{\textbf{purifying}}.
+\end{moral}
+
+\Needspace{12\baselineskip}
+\begin{exercise}[Fun Time]
+    For the Gini index, \(1 - \sum_{k=1}^K \left( \frac{\sum_{n=1}^N
+    \llbracket y_n = k \rrbracket}{N} \right)^2\). Consider \(K = 2\), and
+    let \(\mu = \frac{N_1}{N}\), where \(N_1\) is the number of examples
+    with \(y_n = 1\). Which of the following formula of \(\mu\) equals the
+    Gini index in this case?
+    \begin{enumerate}[(1)]
+        \item \(2\mu(1 - \mu)\);
+        \item \(2\mu^2(1 - \mu)\);
+        \item \(2\mu(1 - \mu)^2\);
+        \item \(2\mu^2(1 - \mu)^2\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (1). Simplify \(1 - \bigl( \mu^2 + (1 - \mu)^2 \bigr)\) and the answer
+    should pop up.
+\end{proof}
+
+Indeed, \(1 - \mu^2 - (1 - 2\mu + \mu^2) = 2\mu - 2\mu^2 = 2\mu(1 - \mu)\).
+It is \(0\) at \(\mu = 0\) or \(1\) (pure) and largest, \(\frac{1}{2}\), at
+\(\mu = \frac{1}{2}\) (evenly mixed).
+
+\section{Decision Tree Heuristics in C\&RT}\label{sec:cart-heuristics}
+
+\source{slides p.13--17}
+
+\subsection{Basic C\&RT Algorithm}
+
+Filling all four blanks of \autoref{alg:dtree-basic} gives the basic
+\hlp{C\&RT}.
+
+\begin{algorithm}[H]
+    \caption{Basic C\&RT}\label{alg:cart}
+    \hlp{\textsf{DecisionTree}}\(\bigl( \text{data } \mathcal{D} =
+        \{(\bm{x}_n, y_n)\}_{n=1}^N \bigr)\):\\
+    \eIf{\green{cannot branch anymore}}{
+        \Return \(\hlb{g_t(\bm{x})} = \Ein\)-optimal \hlb{constant}\;
+    }{
+        learn \hlr{branching criteria}\\
+            \quad \(\displaystyle \hlr{b(\bm{x})} = \argmin_{\text{decision
+            stumps } h(\bm{x})} \sum_{c=1}^{\hlo{2}} \abs{\mathcal{D}_c
+            \text{ with } h} \cdot \hlr{\mathrm{impurity}}(\mathcal{D}_c
+            \text{ with } h)\)\;
+        split \(\mathcal{D}\) to \hlo{\(2\)} parts \(\hlo{\mathcal{D}_c} =
+            \{(\bm{x}_n, y_n) : \hlr{b(\bm{x}_n)} = c\}\)\;
+        build sub-tree \(\hlb{G_c} \gets
+            \hlp{\textsf{DecisionTree}}(\hlo{\mathcal{D}_c})\)\;
+        \Return \(\hlp{G(\bm{x})} = \sum_{c=1}^{\hlo{2}} \hlr{\llbracket
+            b(\bm{x}) = c \rrbracket} \, \hlb{G_c(\bm{x})}\)\;
+    }
+\end{algorithm}
+
+Changing the task only changes the impurity and the leaf constant.
+Regression uses the regression error and the average. Classification uses
+the Gini index and the majority, and the majority works for any number of
+classes.
+
+\begin{moral}
+    Easily handle binary classification, regression, \&
+    \hlb{\textbf{multi-class classification}}.
+\end{moral}
+
+\subsection{Regularization by Pruning}
+
+C\&RT grows the tree until it cannot branch. That has a cost.
+\begin{itemize}
+    \item \green{Fully-grown tree}: \(\hlb{\Ein(\hlp{G}) = 0}\) if all
+        \(\bm{x}_n\) are different, since then every leaf ends up pure.
+    \item But it \hlo{\textbf{overfits}} (large \(\Eout\)), because the
+        \hlo{\textbf{low-level trees are built with small
+        \(\mathcal{D}_c\)}}. Near the bottom, a branch may be chosen to
+        separate two or three examples. Such a choice fits the noise of
+        those few examples, not the target.
+\end{itemize}
+
+The cure is the one from \autoref{sec:general-reg}: add a regularizer.
+\begin{itemize}
+    \item Need a \hlr{\textbf{regularizer}}, say, \(\hlr{\Omega(\hlp{G}) =
+        \text{NumberOfLeaves}(\hlp{G})}\).
+    \item Want a \hlr{\textbf{regularized}} \hlp{decision tree}:
+        \[
+            \argmin_{\hlp{\text{all possible } G}} \hlb{\Ein}(\hlp{G}) +
+            \lambda \hlr{\Omega}(\hlp{G})
+        \]
+        --- called the \hlr{\textbf{pruned}} \hlp{decision tree}. Here
+        \hlp{all possible \(G\)} means every decision tree: any shape, any
+        number of leaves, any stump at each node, not only trees that C\&RT
+        would grow. Once the shape and the stumps are fixed, each leaf takes
+        the \(\Ein\)-optimal constant of the data that reaches it.
+    \item One \hlp{cannot enumerate all possible \(G\)} computationally.
+        Often one considers only
+        \begin{itemize}
+            \item \(\hlp{G^{(0)}}\) \(=\) \green{fully-grown tree};
+            \item \(\hlp{G^{(i)}} = \argmin_{\hlp{G}} \hlb{\Ein}(\hlp{G})\)
+                such that \(\hlp{G}\) is \hlr{\textbf{one-leaf removed}} from
+                \(\hlp{G^{(i-1)}}\).
+        \end{itemize}
+\end{itemize}
+
+Removing one leaf means merging two sibling leaves into one leaf at their
+parent. The parent becomes a leaf, and it takes the \(\Ein\)-optimal constant
+of the data of both. For example:
+\begin{center}
+    \begin{adjustbox}{max width=\textwidth}
+        \pruneStep
+    \end{adjustbox}
+\end{center}
+Starting from \(G^{(0)}\), each step tries every such merge and keeps the one
+that raises \(\Ein\) the least. In the picture there are two candidates, and
+\(G^{(i)}\) is the one with the smaller \(\Ein\).
+
+\begin{note}
+    Every leaf has a sibling: each internal node of a C\&RT tree has exactly
+    two non-empty branches, since a branch that sent all data one way would
+    be useless. But the sibling may be a sub-tree, like that of leaf 3
+    above, and then the leaf cannot be removed on its own. A merge is still
+    always possible while the tree has two or more leaves. Take a deepest
+    internal node: its two children cannot be internal nodes, so they are
+    two sibling leaves.
+\end{note}
+
+ The result is a short list of trees,
+\(G^{(0)}, G^{(1)}, G^{(2)}, \dots\), each with one leaf fewer than the
+previous. The regularized problem is then solved over this list only: for a
+given \(\lambda\), pick the tree in the list with the smallest \(\Ein +
+\lambda \cdot (\text{number of leaves})\).
+Every tree in the list is a sub-tree of the fully-grown C\&RT tree, so the
+result only approximates the best tree among all possible \(G\).
+
+\begin{moral}
+    Systematic \hlr{choice of \(\lambda\)}: \textbf{validation}.
+\end{moral}
+
+As for any regularization parameter, \(\lambda\) is chosen by validation
+(\autoref{sec:validation}).
+
+\subsection{Branching on Categorical Features}
+
+So far every branch has been a threshold on a number. Some features are not
+numbers.
+
+\begin{center}
+    \solidrules
+    \begin{tabular}{p{0.44\textwidth}|p{0.44\textwidth}}
+        \toprule
+        \textbf{numerical features} & \textbf{categorical features}\\
+        blood pressure: \(130, 98, 115, 147, 120\) & major symptom: fever,
+            pain, tired, sweaty\\
+        \midrule
+        \textbf{branching for numerical} & \textbf{branching for
+            categorical}\\
+        decision stump & decision subset\\[2pt]
+        \(\displaystyle \hlr{b(\bm{x})} = \llbracket x_i \le \theta
+            \rrbracket + 1\) &
+        \(\displaystyle \hlr{b(\bm{x})} = \llbracket x_i \in \hlr{S}
+            \rrbracket + 1\)\\[4pt]
+        with \(\theta \in \mathbb{R}\) & with \(\hlr{S \subset \{1, 2, \dots,
+            K\}}\)\\
+        \bottomrule
+    \end{tabular}
+\end{center}
+
+A threshold \(x_i \le \theta\) needs the values to have an order. The
+\(K\) categories of a symptom have none: `fever \(<\) pain' means nothing.
+So a categorical branch asks instead whether \(x_i\) falls in a chosen
+subset \(S\) of the categories. Both kinds of \(b\) output \(1\) or \(2\),
+so C\&RT treats them the same way: it searches over \(\theta\) for a
+numerical feature and over subsets \(S\) for a categorical one, and keeps the
+\(b\) with the smallest weighted impurity.
+
+\begin{moral}
+    \hlp{C\&RT} (\& general decision trees): handles
+    \hlp{\textbf{categorical features easily}}.
+\end{moral}
+
+A linear model, by contrast, needs categorical features turned into numbers
+first.
+
+\subsection{Missing Features by Surrogate Branch}
+
+Suppose the learned tree contains the branch
+\[
+    \hlr{b(\bm{x})} = \llbracket \hlr{\text{weight} \le 50\text{kg}}
+    \rrbracket .
+\]
+If \hlr{weight} is missing during prediction:
+\begin{itemize}
+    \item What would a human do?
+        \begin{itemize}
+            \item go get the \hlr{weight};
+            \item or, use a \hlb{threshold on height} instead, because
+                \hlb{threshold on height} \(\approx\) \hlr{threshold on
+                weight}.
+        \end{itemize}
+    \item \hlb{Surrogate branch}:
+        \begin{itemize}
+            \item maintain \hlb{surrogate branches \(b_1(\bm{x}),
+                b_2(\bm{x}), \dots\)} \(\approx\) \hlr{best branch
+                \(b(\bm{x})\)} during training;
+            \item allow a missing feature for \(b(\bm{x})\) during prediction
+                by using a \hlb{surrogate} instead.
+        \end{itemize}
+\end{itemize}
+
+A surrogate \(b_1\) is a branch on a different feature that sends the
+training examples to almost the same sides as \(b\) does. Heavy people tend
+to be tall, so a height threshold splits the data much as the weight
+threshold does. During training, C\&RT records a few such surrogates per
+node, ranked by how well they agree with \(b\). At prediction time, if
+\(b\)'s feature is missing, it uses the best surrogate whose feature is
+present.
+
+\begin{moral}
+    \hlp{C\&RT}: handles \hlr{\textbf{missing features easily}}.
+\end{moral}
+
+\Needspace{14\baselineskip}
+\begin{exercise}[Fun Time]
+    For a categorical branching criteria \(b(\bm{x}) = \llbracket x_i \in S
+    \rrbracket + 1\) with \(S = \{1, 6\}\). Which of the following is the
+    explanation of the criteria?
+    \begin{enumerate}[(1)]
+        \item if \(i\)-th feature is of type 1 or type 6, branch to first
+            sub-tree; else branch to second sub-tree;
+        \item if \(i\)-th feature is of type 1 or type 6, branch to second
+            sub-tree; else branch to first sub-tree;
+        \item if \(i\)-th feature is of type 1 and type 6, branch to second
+            sub-tree; else branch to first sub-tree;
+        \item if \(i\)-th feature is of type 1 and type 6, branch to first
+            sub-tree; else branch to second sub-tree.
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (2). Note that `\(\in S\)' is an `or'-style condition on the elements of
+    \(S\) in human language.
+\end{proof}
+
+The \(+1\) matters for the direction: \(x_i \in S\) makes the bracket \(1\),
+so \(b(\bm{x}) = 2\), the second sub-tree. A feature has one type, so `type 1
+and type 6' never happens.
+
+\section{Decision Tree in Action}\label{sec:dtree-action}
+
+\source{slides p.18--22}
+
+\subsection{A Simple Data Set}
+
+Here is C\&RT on the same ten examples that AdaBoost-Stump learned in
+\autoref{sec:adaboost-action}. Circles are \(+1\) and crosses \(-1\). The
+grey bars are the branches, drawn in the order they are learned. A shaded
+region is a finished leaf: blue for \(+1\), red for \(-1\).
+
+\begin{center}
+    \cartPanel{data}{0}\hfill
+    \cartPanel{branch 1}{1}\hfill
+    \cartPanel{branch 2}{2}\hfill
+    \cartPanel{branch 3}{3}\hfill
+    \cartPanel{branch 4}{4}\\[6pt]
+    \cartPanel{leaf 1}{5}\hfill
+    \cartPanel{leaf 2}{6}\hfill
+    \cartPanel{leaf 3}{7}\hfill
+    \cartPanel{leaf 4}{8}\hfill
+    \cartPanel{leaf 5}{9}
+\end{center}
+
+\begin{itemize}
+    \item Branch 1 cuts off the two circles on the left. That side is pure,
+        so it will become a leaf. The other side, with 3 circles and 5
+        crosses, still needs work.
+    \item Each later branch does the same on the impure side left by the
+        previous one, until every part is pure.
+    \item Then the recursion returns, and the leaves are filled in from the
+        deepest one back up to the root: top right first, the left strip
+        last.
+\end{itemize}
+
+The finished C\&RT tree, beside the AdaBoost-Stump \(G\) on the same data:
+\begin{center}
+    \begin{tabular}{@{}c@{\qquad}c@{}}
+        \cartPanel[4]{}{10} & \adaStumpPanel[4]{}{\adaStumpFinal}\\[2pt]
+        C\&RT & AdaBoost-Stump
+    \end{tabular}
+\end{center}
+
+\begin{moral}
+    \hlo{\textbf{C\&RT: `divide-and-conquer'}}.
+\end{moral}
+
+Both reach \(\Ein = 0\) with axis-parallel lines. AdaBoost-Stump draws five
+lines across the whole square, and each one votes everywhere. C\&RT uses
+four, and each branch acts only inside the region its parent gave it. The
+problem is divided into smaller problems, and each is solved separately.
+
+\begin{note}
+    The ten examples are those of \autoref{sec:adaboost-action}, measured off
+    the deck's pictures. The tree was recomputed on them with Gini and
+    midpoint thresholds; every branch is the unique best stump, and the
+    frames agree with the deck's.
+\end{note}
+
+\subsection{A Complicated Data Set}
+
+On a larger data set that no line can separate (the deck's own plots):
+\begin{center}
+    \begin{tabular}{@{}c@{\qquad}c@{}}
+        \includegraphics[width=5.5cm]{Figures/cart_complex.jpg} &
+        \includegraphics[width=5.5cm]{Figures/adaboost_stump_complex_t90.jpg}\\[2pt]
+        C\&RT & AdaBoost-Stump
+    \end{tabular}
+\end{center}
+
+Both boundaries are staircases that follow the curved border between the
+classes. `Efficient' here means that C\&RT gets there with less computation,
+in training and in prediction.
+\begin{itemize}
+    \item \textbf{Fewer lines.} A stump of AdaBoost cuts across the whole
+        square, so a cut that helps in one place must be undone elsewhere by
+        other stumps. That is why AdaBoost-Stump has drawn \(90\) grey lines
+        and is still not done. A branch of C\&RT acts only inside its own
+        region, so a few short branches give the same staircase.
+    \item \textbf{Less data per line.} Every AdaBoost round learns a stump
+        on all \(N\) examples. A C\&RT branch is learned only on the examples
+        that reach its node, and the nodes at one depth split the data
+        between them. So one whole level of the tree costs about as much as
+        a single AdaBoost round.
+    \item \textbf{Faster prediction.} AdaBoost evaluates all \(T\) stumps and
+        sums their votes. A tree follows one path from the root to a leaf,
+        one comparison per level.
+\end{itemize}
+
+\begin{moral}
+    \hlo{\textbf{C\&RT: even more efficient than AdaBoost-Stump}}.
+\end{moral}
+
+\subsection{Practical Specialties of C\&RT}
+
+\begin{itemize}
+    \item \hlr{human-explainable};
+    \item \hlr{multiclass} easily;
+    \item \hlr{categorical} features easily;
+    \item \hlr{missing} features easily;
+    \item \hlr{efficient} non-linear training (and testing).
+\end{itemize}
+--- almost no other learning model shares \hlr{all such specialties},
+except for \hlo{\textbf{other decision trees}}.
+
+Each item was met above. The tree is a set of readable rules. A leaf takes
+the majority of any number of classes. Decision subsets handle categories,
+and surrogate branches handle missing values. Training only sorts and scans
+feature values, and prediction follows one path from root to leaf.
+
+\begin{moral}
+    \hlo{\textbf{Another}} popular decision tree algorithm:
+    \hlo{\textbf{C4.5}}, with different \hlo{\textbf{choices of
+    heuristics}}.
+\end{moral}
+
+\Needspace{10\baselineskip}
+\begin{exercise}[Fun Time]
+    Which of the following is not a specialty of C\&RT without pruning?
+    \begin{enumerate}[(1)]
+        \item handles missing features easily;
+        \item produces explainable hypotheses;
+        \item achieves low \(\Ein\);
+        \item achieves low \(\Eout\).
+    \end{enumerate}
+\end{exercise}
+
+\begin{proof}[Reference Answer]
+    (4). The first two choices are easy; the third comes from the fact that
+    fully grown C\&RT greedy minimizes \(\Ein\) (almost always to \(0\)). But
+    as you may imagine, overfitting may happen and \(\Eout\) may not always
+    be low.
+\end{proof}
+
+This is the overfitting of the fully-grown tree from the pruning subsection.
+
+\Needspace{16\baselineskip}
+\hrulebar
+
+\subsection*{Summary}
+
+\begin{description}
+    \item[Decision Tree Hypothesis] \hlo{\textbf{express path-conditional
+        aggregation}}.
+    \item[Decision Tree Algorithm] \hlo{\textbf{recursive branching until
+        termination to base}}.
+    \item[Decision Tree Heuristics in C\&RT] \hlo{\textbf{pruning,
+        categorical branching, surrogate}}.
+    \item[Decision Tree in Action] \hlo{\textbf{explainable and
+        efficient}}.
+\end{description}
+
+A fully-grown tree has low \(\Ein\) but high variance: a small change in
+\(\mathcal{D}\) can change its low-level branches. Bagging
+(\autoref{alg:bagging}) is a cure for exactly this kind of instability.
+\hlo{\textbf{Next: aggregation of aggregation?!}}

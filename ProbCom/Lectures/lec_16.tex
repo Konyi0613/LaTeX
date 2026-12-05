@@ -1,7 +1,5 @@
 \lecture{16}{27 Nov.}{}
 
-Last time we built the Doob martingale of a graph parameter and stated Azuma's inequality (\thmref{thm:azuma}). This lecture proves it, isolates the property of \(f\) that makes the increments of the Doob martingale bounded (being \emph{Lipschitz}), and applies the result to the chromatic number of \(G(n,p)\). The outcome is the Shamir--Spencer theorem: \(\chi(G(n,p))\) lies in an interval of length \(O(\sqrt{n})\) with high probability, although the proof does not say where that interval is. We then start locating it for \(p = \frac{1}{2}\).
-
 \begin{moral}
     Azuma's inequality is Chernoff's bound with independence replaced by the martingale condition. To apply it to \(f(G)\), we only need to check that changing one piece of \(G\) (an edge, or the edges at one vertex) changes \(f\) by at most a constant.
 \end{moral}
@@ -29,16 +27,41 @@ The proof follows that of \autoref{thm:chernoff-general}: apply Markov's inequal
     \]
     be the increments. By assumption \(\abs{Y_{i}} \le 1\), and, as computed after \autoref{def:martingale}, \(\mathbb{E}[Y_{i} \mid \mathcal{X}_{i-1}] = 0\). Fix \(\alpha > 0\), to be chosen at the end.
 
-    \emph{Step 1: one increment, given the past.} We claim
-    \begin{equation}\label{eq:azuma-step}
-        \mathbb{E}\bigl[ e^{\alpha Y_{i}} \bigm| \mathcal{X}_{i-1} \bigr] \le \cosh(\alpha) .
-    \end{equation}
-    Fix a value \(x\) of \(\mathcal{X}_{i-1}\) with \(\mathbb{P}(\mathcal{X}_{i-1} = x) > 0\), and work in the conditional probability space \(\mathbb{P}(\,\cdot \mid \mathcal{X}_{i-1} = x)\). There \(Y_{i}\) is a random variable with
-    \begin{itemize}
-        \item values in \([-1, 1]\), since \(\abs{Y_{i}} \le 1\) everywhere, and
-        \item mean \(\mathbb{E}[Y_{i} \mid \mathcal{X}_{i-1} = x] = 0\), by the martingale condition.
-    \end{itemize}
-    In the proof of \autoref{thm:chernoff-general}, the bound \(\mathbb{E}[e^{\lambda X_{i}}] \le \cosh(\lambda)\) used only these two properties of the single variable \(X_{i}\). With \(\alpha\) in place of \(\lambda\), the argument reads: \(e^{\alpha y} \le h(y)\) for \(y \in [-1, 1]\), where \(h\) is the chord of \autoref{fig:chord}, so \(\mathbb{E}[e^{\alpha Y_{i}}] \le \mathbb{E}[h(Y_{i})] = h(0) = \cosh(\alpha)\) by linearity and mean \(0\). Applying it in the conditional space gives \(\mathbb{E}[e^{\alpha Y_{i}} \mid \mathcal{X}_{i-1} = x] \le \cosh(\alpha)\). This holds for every such \(x\), which is \eqref{eq:azuma-step}.
+    \emph{Step 1: one increment, given the past.}
+    \begin{claim}\label{claim:azuma-step}
+        For every \(1 \le i \le m\),
+        \begin{equation}\label{eq:azuma-step}
+            \mathbb{E}\bigl[ e^{\alpha Y_{i}} \bigm| \mathcal{X}_{i-1} \bigr] \le \cosh(\alpha) .
+        \end{equation}
+    \end{claim}
+
+    \begin{proof}[Proof of claim]
+        \emph{Idea.} The left side of \eqref{eq:azuma-step} is a function of \(\mathcal{X}_{i-1}\): on the event \(\{ \mathcal{X}_{i-1} = x \}\) it takes the value \(\mathbb{E}[e^{\alpha Y_{i}} \mid \mathcal{X}_{i-1} = x]\). So it suffices to show
+        \[
+            \mathbb{E}\bigl[ e^{\alpha Y_{i}} \bigm| \mathcal{X}_{i-1} = x \bigr] \le \cosh(\alpha)
+            \qquad \text{for every \(x\) with } \mathbb{P}(\mathcal{X}_{i-1} = x) > 0 .
+        \]
+        For each such \(x\), this is the chord argument from the proof of \autoref{thm:chernoff-general}, run on the event \(\{ \mathcal{X}_{i-1} = x \}\). It uses only \(\abs{Y_{i}} \le 1\) and \(\mathbb{E}[Y_{i} \mid \mathcal{X}_{i-1}] = 0\), not independence.
+
+        \emph{Fixed \(x\).} Let \(A \coloneqq \{ \mathcal{X}_{i-1} = x \}\). On \(A\), the random variable \(\mathbb{E}[Y_{i} \mid \mathcal{X}_{i-1}]\) takes the value \(\mathbb{E}[Y_{i} \mid A]\), so \(\mathbb{E}[Y_{i} \mid A] = 0\).
+
+        By convexity, \(e^{\alpha y}\) lies below its chord on \([-1, 1]\) (\autoref{fig:chord}):
+        \[
+            e^{\alpha y} \le \frac{1 + y}{2} e^{\alpha} + \frac{1 - y}{2} e^{-\alpha} = \cosh(\alpha) + \sinh(\alpha) \, y ,
+            \qquad y \in [-1, 1] .
+        \]
+        Below, \(y\) ranges over the values of \(Y_{i}\), all in \([-1, 1]\). Since \(u \mapsto e^{\alpha u}\) is injective, \(\{ e^{\alpha Y_{i}} = e^{\alpha y} \} = \{ Y_{i} = y \}\). So by the definition of conditional expectation, and then the chord bound (the weights \(\mathbb{P}(Y_{i} = y \mid A)\) are nonnegative),
+        \begin{align*}
+            \mathbb{E}\bigl[ e^{\alpha Y_{i}} \bigm| A \bigr]
+            &= \sum_{y} e^{\alpha y} \, \mathbb{P}(Y_{i} = y \mid A) \\
+            &\le \sum_{y} \bigl( \cosh(\alpha) + \sinh(\alpha) \, y \bigr) \, \mathbb{P}(Y_{i} = y \mid A) \\
+            &= \cosh(\alpha) \sum_{y} \mathbb{P}(Y_{i} = y \mid A) + \sinh(\alpha) \sum_{y} y \, \mathbb{P}(Y_{i} = y \mid A) \\
+            &= \cosh(\alpha) \cdot 1 + \sinh(\alpha) \cdot \mathbb{E}[Y_{i} \mid A] \\
+            &= \cosh(\alpha) . \qedhere
+        \end{align*}
+    \end{proof}
+
+    In \autoref{thm:chernoff-general}, independence was used only to split \(\mathbb{E}[e^{\lambda S}]\) into a product. Step 2 replaces that split.
 
     \emph{Step 2: peel off the last increment.} Since \(X_{i} = X_{i-1} + Y_{i}\),
     \begin{align*}
@@ -61,14 +84,15 @@ The proof follows that of \autoref{thm:chernoff-general}: apply Markov's inequal
         \le \cosh(\alpha)^{m} \, \mathbb{E}\bigl[ e^{\alpha X_{0}} \bigr]
         = \cosh(\alpha)^{m} .
     \]
-    By \autoref{claim:cosh}, \(\cosh(\alpha) \le e^{\alpha^{2}/2}\). The inequality is strict for \(\alpha \ne 0\): in the proof of \autoref{claim:cosh} the terms with \(n = 2\) are \(\frac{\alpha^{4}}{24} < \frac{\alpha^{4}}{8}\). Hence
+    By \autoref{claim:cosh}, \(\cosh(\alpha) \le e^{\alpha^{2}/2}\). The inequality is strict for \(\alpha \ne 0\): in the proof of \autoref{claim:cosh}. Hence
     \[
         \mathbb{E}\bigl[ e^{\alpha X_{m}} \bigr] \le \cosh(\alpha)^{m} < e^{\frac{\alpha^{2} m}{2}} .
     \]
 
-    \emph{Step 4: Markov.} The map \(x \mapsto e^{\alpha x}\) is increasing and \(e^{\alpha X_{m}} > 0\), so by \thmref{thm:markov}
+    \emph{Step 4: Markov.} Applying \thmref{thm:markov} to \(e^{\alpha X_{m}} > 0\),
     \[
         \mathbb{P}\bigl( X_{m} > \lambda \sqrt{m} \bigr)
+        = \mathbb{P}\bigl( e^{\alpha X_{m}} > e^{\alpha \lambda \sqrt{m}} \bigr)
         \le \mathbb{P}\bigl( e^{\alpha X_{m}} \ge e^{\alpha \lambda \sqrt{m}} \bigr)
         \le \frac{\mathbb{E}\bigl[ e^{\alpha X_{m}} \bigr]}{e^{\alpha \lambda \sqrt{m}}}
         < e^{\frac{\alpha^{2} m}{2} - \alpha \lambda \sqrt{m}} .
@@ -163,10 +187,14 @@ To apply \autoref{cor:azuma-general} to a Doob martingale \(X_{i} = \mathbb{E}[f
 \begin{proof}
     (1) If \(G\) and \(G'\) differ in the single pair \(\{u, w\}\), then every pair in which they differ contains \(u\), so they differ only in the neighborhood of \(u\), and \(\abs{f(G) - f(G')} \le \delta\).
 
-    (2) Suppose every pair in \(E(G) \mathbin{\triangle} E(G')\) contains \(v\). There are only \(n - 1\) pairs containing \(v\), so \(E(G) \mathbin{\triangle} E(G') = \{e_{1}, \ldots, e_{k}\}\) with \(k \le n - 1\). Switch these pairs one at a time: let \(H_{0} \coloneqq G\) and let \(H_{j}\) be \(H_{j-1}\) with the pair \(e_{j}\) switched (added if absent, removed if present). Then \(H_{k} = G'\), and consecutive graphs differ in a single pair, so by the triangle inequality
-    \[
-        \abs{f(G) - f(G')} \le \sum_{j=1}^{k} \abs{f(H_{j-1}) - f(H_{j})} \le k\delta \le (n-1)\delta . \qedhere
-    \]
+    (2) Suppose every pair in \(E(G) \mathbin{\triangle} E(G')\) contains \(v\). There are only \(n - 1\) pairs containing \(v\), so \(E(G) \mathbin{\triangle} E(G') = \{e_{1}, \ldots, e_{k}\}\) with \(k \le n - 1\). Switch these pairs one at a time: let \(H_{0} \coloneqq G\) and let \(H_{j}\) be \(H_{j-1}\) with the pair \(e_{j}\) switched (added if absent, removed if present). Then \(H_{k} = G'\), and \(H_{j-1}\), \(H_{j}\) differ in the single pair \(e_{j}\), so \(\abs{f(H_{j-1}) - f(H_{j})} \le \delta\) for each \(j\). Write \(f(G) - f(G')\) as a telescoping sum through \(H_{1}, \ldots, H_{k-1}\) and apply the triangle inequality:
+    \begin{align*}
+        \abs{f(G) - f(G')}
+        &= \abs{f(H_{0}) - f(H_{k})} \\
+        &= \bigl| \bigl( f(H_{0}) - f(H_{1}) \bigr) + \bigl( f(H_{1}) - f(H_{2}) \bigr) + \cdots + \bigl( f(H_{k-1}) - f(H_{k}) \bigr) \bigr| \\
+        &\le \abs{f(H_{0}) - f(H_{1})} + \abs{f(H_{1}) - f(H_{2})} + \cdots + \abs{f(H_{k-1}) - f(H_{k})} \\
+        &\le \underbrace{\delta + \delta + \cdots + \delta}_{k} = k\delta \le (n-1)\delta . \qedhere
+    \end{align*}
 \end{proof}
 
 Lipschitz conditions bound the increments of the Doob martingales from \autoref{sec:edge-exposure} and \autoref{sec:vertex-exposure}. The key point is that the pieces of information revealed are \emph{independent}. We prove this in a general form first.
@@ -184,13 +212,24 @@ Lipschitz conditions bound the increments of the Doob martingales from \autoref{
     \[
         \eta = (\underbrace{\eta_{1}, \ldots, \eta_{i-1}}_{\eta_{< i}}, \ \eta_{i}, \ \underbrace{\eta_{i+1}, \ldots, \eta_{m}}_{\eta_{> i}}) ,
     \]
-    and write \(F(a, b, c)\) for the value of \(F\) when \(\eta_{< i} = a\), \(\eta_{i} = b\), \(\eta_{> i} = c\). Fix \(a\) and \(b\) with \(\mathbb{P}(\eta_{< i} = a, \eta_{i} = b) > 0\).
+    and write \(F(a, b, c)\) for the value of \(F\) when \(\eta_{< i} = a\), \(\eta_{i} = b\), \(\eta_{> i} = c\).
 
-    \emph{Step 1: compute \(X_{i}\).} By independence, conditioning on \(\eta_{< i} = a\) and \(\eta_{i} = b\) does not change the distribution of \(\eta_{> i}\). So on the event \(\{ \eta_{< i} = a, \eta_{i} = b \}\),
+    \emph{The function \(g\).} For a value \(a\) of \(\eta_{< i}\) and a value \(b\) of \(\eta_{i}\), define the number
     \[
-        X_{i} = g(a, b) \coloneqq \sum_{c} \mathbb{P}(\eta_{> i} = c) \, F(a, b, c) ,
+        g(a, b) \coloneqq \sum_{c} \mathbb{P}(\eta_{> i} = c) \, F(a, b, c) .
     \]
-    the average of \(F\) over the unrevealed future.
+    Here the past is frozen at \(a\) and the present at \(b\), and \(F\) is averaged over the future \(c\), each \(c\) weighted by its probability. So \(g(a, b)\) is ``the expected value of \(F\) once we know \(\eta_{< i} = a\) and \(\eta_{i} = b\)''. Step 1 makes this precise. Step 2 shows that \(X_{i-1}\) is an average of the numbers \(g(a, b')\) over \(b'\).
+
+    Fix \(a\) and \(b\) with \(\mathbb{P}(\eta_{< i} = a, \eta_{i} = b) > 0\).
+
+    \emph{Step 1: \(X_{i} = g(a, b)\) on \(\{ \eta_{< i} = a, \eta_{i} = b \}\).} On this event \(F(\eta) = F(a, b, \eta_{> i})\), which depends only on \(\eta_{> i}\). By independence, conditioning on \(\eta_{< i} = a\) and \(\eta_{i} = b\) does not change the distribution of \(\eta_{> i}\). So on this event
+    \[
+        X_{i}
+        = \sum_{c} \mathbb{P}\bigl( \eta_{> i} = c \bigm| \eta_{< i} = a, \eta_{i} = b \bigr) \, F(a, b, c)
+        = \sum_{c} \mathbb{P}(\eta_{> i} = c) \, F(a, b, c)
+        = g(a, b) .
+    \]
+    In other words, \(X_{i} = g(\eta_{< i}, \eta_{i})\).
 
     \emph{Step 2: compute \(X_{i-1}\).} Similarly, conditioning on \(\eta_{< i} = a\) does not change the joint distribution of \((\eta_{i}, \eta_{> i})\), under which \(\eta_{i}\) and \(\eta_{> i}\) are independent. So on the event \(\{ \eta_{< i} = a \}\),
     \[
@@ -228,7 +267,7 @@ Lipschitz conditions bound the increments of the Doob martingales from \autoref{
 \end{fact}
 
 \begin{proof}
-    In both cases we apply \autoref{lem:bounded-differences} with \(F(\eta) = f(G)\), where \(G\) is the graph determined by \(\eta\).
+    In both cases we apply \autoref{lem:bounded-differences} with \(F(\eta) = f(G)\), where \(G\) is the graph determined by \(\eta\), and \(\eta_{1}, \ldots, \eta_{m}\) are the pieces revealed by the exposure. Conditioning on \(\eta_{1}, \ldots, \eta_{i}\) is exactly what the exposure martingale does, so its \(X_{i}\) is the Doob martingale of the lemma. It remains to check the two hypotheses of the lemma: the \(\eta_{i}\) are independent, and changing a single \(\eta_{i}\) changes \(F\) by at most \(\delta\).
 
     (1) Here \(\eta_{i} = \mathbbm{1}[e_{i} \in E(G)]\) for \(1 \le i \le \binom{n}{2}\). These are independent by the definition of \(G(n, p)\) (\autoref{def:gnp}). If \(\eta\) and \(\eta'\) differ only in coordinate \(i\), then the corresponding graphs differ only in the pair \(e_{i}\), so \(\abs{F(\eta) - F(\eta')} \le \delta\).
 
@@ -262,7 +301,7 @@ Before computing \(\chi(G(n,p))\), we show that it is concentrated around its me
     \]
     Swapping the roles of \(G\) and \(G'\) gives \(\chi(G) \le \chi(G') + 1\), so \(\abs{\chi(G) - \chi(G')} \le 1\).
 
-    \emph{Step 2: bounded increments.} By Step~1 and \autoref{fact:lipschitz-martingale}(2), \(\abs{X_{i} - X_{i-1}} \le 1\) for every \(1 \le i \le n\).
+    \emph{Step 2: bounded increments.} By Step~1 and \autoref{fact:lipschitz-martingale}, \(\abs{X_{i} - X_{i-1}} \le 1\) for every \(1 \le i \le n\).
 
     \emph{Step 3: length \(n-1\).} Revealing vertex \(1\) reveals no pairs, so \(X_{1} = X_{0} = \mathbb{E}[\chi(G)] \eqqcolon c\) (\autoref{sec:vertex-exposure}). Drop \(X_{0}\) and consider
     \[
@@ -270,20 +309,15 @@ Before computing \(\chi(G(n,p))\), we show that it is concentrated around its me
     \]
     a sequence of \(n - 1\) steps. It is still a martingale: since \(X_{0} = X_{1}\) is a constant, conditioning on \((X_{1}, \ldots, X_{i-1})\) is the same as conditioning on \((X_{0}, \ldots, X_{i-1})\). Its increments are bounded by \(1\) by Step~2, and its last value is \(X_{n} = \chi(G)\).
 
-    \emph{Step 4: Azuma.} \autoref{cor:azuma-general} with \(m = n - 1\) and \(\delta = 1\) gives \(\mathbb{P}\bigl( \abs{\chi(G) - c} > \lambda \sqrt{n-1} \bigr) < 2 e^{-\lambda^{2}/2}\).
+    \emph{Step 4: Azuma.} \autoref{cor:azuma-general} with \(m = n - 1\) and \(\delta = 1\) gives 
+    \[
+    \mathbb{P}\bigl( \abs{\chi(G) - c} > \lambda \sqrt{n-1} \bigr) < 2 e^{-\lambda^{2}/2}.
+    \]
 \end{proof}
-
-\begin{remark}[What the theorem does and does not say]\label{rmk:shamir-spencer}
-    \begin{itemize}
-        \item \emph{The window.} Taking \(\lambda = \lambda(n) \to \infty\) slowly, \(\chi(G)\) lies in \([c - \lambda\sqrt{n}, c + \lambda\sqrt{n}]\) with high probability. For \(p = \frac{1}{2}\) we will see that \(\chi(G) \approx \frac{n}{2\log_{2} n}\), which is much larger than \(\sqrt{n}\). So, relative to its size, \(\chi\) is very concentrated.
-        \item \emph{Vertex versus edge exposure.} \(\chi\) is also \(1\)-edge-Lipschitz, so edge exposure gives a window of order \(\sqrt{\binom{n}{2}} \approx \frac{n}{\sqrt{2}}\). Since \(\chi(G) \le n\) always, this says nothing. The shorter vertex-exposure martingale is what makes the theorem useful, as anticipated at the end of \autoref{sec:vertex-exposure}.
-        \item \emph{The value.} The proof does not tell us \(c = \mathbb{E}[\chi(G)]\). Computing it is a separate problem, which we now start for \(p = \frac{1}{2}\).
-    \end{itemize}
-\end{remark}
 
 \subsection{The Value for \texorpdfstring{\(p = \frac{1}{2}\)}{p = 1/2}: Lower Bound}\label{sec:chi-lower}
 
-Let \(G \sim G(n, \frac{1}{2})\). By \autoref{prop:chromatic-bounds}(2),
+Let \(G \sim G(n, \frac{1}{2})\). By \autoref{prop:chromatic-bounds},
 \[
     \chi(G) \ge \frac{n}{\alpha(G)} ,
 \]
@@ -299,15 +333,13 @@ so an \emph{upper} bound on the independence number \(\alpha(G)\) (\autoref{def:
 \]
 Subsets of independent sets are independent, so \(\alpha(G) \ge k\) iff \(X_{k} \ge 1\).
 
+We will show that with high probability \(\alpha(G) \le k_{0}\), where \(k_{0} = (2 + o(1)) \log_{2} n\) is defined next.
+
 \begin{definition}\label{def:k0}
     Let \(k_{0} = k_{0}(n)\) be the smallest \(k\) with \(f(k) < 1\).
 \end{definition}
 
-This is well defined since \(f(n) = 2^{-\binom{n}{2}} < 1\) for \(n \ge 2\). Since \(f(0) = 1\) and \(f(1) = n\), we have \(k_{0} \ge 2\), and by minimality
-\[
-    f(k_{0}) < 1 \le f(k_{0} - 1) .
-\]
-So \(k_{0}\) is where the expected number of independent \(k\)-sets drops below \(1\).
+This is well defined since \(f(n) = 2^{-\binom{n}{2}} < 1\) for \(n \ge 2\).
 
 \emph{Heuristic size of \(k_{0}\).} Using \(\binom{n}{k} \approx (\frac{ne}{k})^{k}\) (\autoref{rmk:binomial-estimates}),
 \begin{equation}\label{eq:fk-approx}
@@ -396,43 +428,3 @@ near \(k_{0}\), increasing \(k\) by one divides \(f(k)\) by about \(n\). Since \
     \]
     So with high probability \(\alpha(G) \le k_{0}\), and then \(\chi(G) \ge \frac{n}{\alpha(G)} \ge \frac{n}{k_{0}}\). By \autoref{lem:k0-size}, \(k_{0} < 2 \log_{2} n + 2 = (1 + o(1)) \, 2 \log_{2} n\), so \(\frac{n}{k_{0}} \ge (1 - o(1)) \frac{n}{2 \log_{2} n}\).
 \end{proof}
-
-\subsection{Towards the Upper Bound}\label{sec:chi-upper-plan}
-
-The lower bound came from the fact that every color class has at most \(\alpha(G) \approx 2 \log_{2} n\) vertices. To show that about \(\frac{n}{2 \log_{2} n}\) colors suffice, we would like to color \emph{greedily}: find an independent set of size about \(2 \log_{2} n\), give it color \(1\), remove it, find another in what is left, give it color \(2\), and so on (\autoref{fig:greedy-coloring}).
-
-\begin{figure}[H]
-    \centering
-    \begin{tikzpicture}[every node/.style={font=\small}]
-        \draw[thick, rounded corners] (0, 0) rectangle (6, 4.2);
-        \node[anchor=west] at (6.2, 3.9) {\(G(n, \tfrac{1}{2})\)};
-        \foreach \y/\col/\lab in {3.4/blue/1, 2.6/orange/2, 1.8/green!60!black/3} {
-            \draw[\col, thick, rounded corners] (0.3, \y) rectangle (3.0, \y + 0.6);
-            \node[\col] at (1.65, \y + 0.3) {\(\approx 2 \log_{2} n\)};
-            \draw[\col, -Stealth] (-1.1, \y + 0.3) node[left] {color \(\lab\)} -- (0.25, \y + 0.3);
-        }
-        \node at (1.65, 1.35) {\(\vdots\)};
-        \draw[gray, dashed, rounded corners] (3.4, 0.3) rectangle (5.7, 1.4);
-        \node[gray, align=center, font=\footnotesize] at (4.55, 0.85) {few vertices left:\\one color each};
-    \end{tikzpicture}
-    \caption{Greedy coloring: repeatedly remove an independent set of size about \(2 \log_{2} n\) and give it a new color. If this works until few vertices remain, it uses about \(\frac{n}{2 \log_{2} n}\) colors, matching \autoref{prop:alpha-upper}.}
-    \label{fig:greedy-coloring}
-\end{figure}
-
-The difficulty is that after a few rounds, the remaining vertices form a set that depends on \(G\), so we cannot simply treat what is left as a fresh random graph. Instead we ask that \emph{every} large set of vertices contains a large independent set.
-\begin{itemize}
-    \item \emph{What suffices.} Let \(m \coloneqq \bigl\lceil \frac{n}{(\log_{2} n)^{2}} \bigr\rceil\) and \(k = (2 - o(1)) \log_{2} n\). Suppose every \(S \subseteq [n]\) with \(\abs{S} \ge m\) has \(\alpha(G[S]) \ge k\). Then the greedy procedure can always continue while at least \(m\) vertices remain. Each round removes \(k\) vertices, so it runs for at most \(\frac{n}{k}\) rounds. The fewer than \(m\) leftover vertices get one new color each. In total
-    \[
-        \chi(G) \le \frac{n}{k} + m = (1 + o(1)) \frac{n}{2 \log_{2} n} + O\Bigl( \frac{n}{(\log_{2} n)^{2}} \Bigr) = (1 + o(1)) \frac{n}{2 \log_{2} n} .
-    \]
-    \item \emph{One set.} For a fixed \(S\) of size \(m\), \(G[S] \sim G(m, \frac{1}{2})\), and \(\log_{2} m = \log_{2} n - O(\log_{2} \log_{2} n) = (1 - o(1)) \log_{2} n\). So the analogue of \(k_{0}\) for \(G[S]\) is still \((2 - o(1)) \log_{2} n\), and the second moment method (\autoref{sec:second-moment-method}) shows that \(\alpha(G[S]) \ge k\) with high probability.
-    \item \emph{All sets.} There are up to \(2^{n}\) sets \(S\), so for a union bound the failure probability for one \(S\) must be \(o(2^{-n})\). This is the situation of \autoref{sec:chernoff-motivation}: the second moment method gives a failure probability that is only polynomially small, while we need one that is exponentially small. This is where a martingale concentration inequality is needed.
-\end{itemize}
-Carrying this out gives the following theorem, which we prove next time.
-
-\begin{theorem}[Bollob\'as, 1988]\label{thm:bollobas-chi}
-    For \(G \sim G(n, \frac{1}{2})\), with high probability
-    \[
-        \chi(G) = (1 + o(1)) \frac{n}{2 \log_{2} n} .
-    \]
-\end{theorem}

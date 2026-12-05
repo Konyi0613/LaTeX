@@ -380,15 +380,11 @@ Read in words:
 
 The bias is what \(\mathcal{A}\) gets wrong on average over data sets; the
 variance is how much its answer moves when the data set changes. Uniform
-blending attacks the second term: blending \(T\) independent \(g_t\) gives
-\[
-    \mathop{\mathcal{E}} \bigl( G(\bm{x}) - \bar{g}(\bm{x}) \bigr)^2 =
-    \frac{1}{T} \mathop{\mathcal{E}} \bigl( g_t(\bm{x}) - \bar{g}(\bm{x})
-    \bigr)^2 ,
-\]
-because the variance of a mean of \(T\) i.i.d.\ terms is \(1/T\) of the
-variance of one term. The bias \(\Eout(\bar{g})\) is untouched, since \(G\)
-and \(g_t\) share the consensus \(\bar{g}\).
+blending attacks the variance. A single \(g_t\) may land above or below
+the consensus \(\bar{g}\), depending on which \(\mathcal{D}_t\) it saw.
+Averaging many independent \(g_t\) lets these deviations cancel, so \(G\)
+stays closer to \(\bar{g}\) than a single \(g_t\) does. The bias is
+untouched: \(G\) averages to the same consensus \(\bar{g}\).
 
 \begin{moral}
     Uniform blending: reduces \hlo{variance} for more \hlo{stable
@@ -771,8 +767,9 @@ samples turns the thought experiment into an algorithm:
     }
     \Return \(G = \operatorname{Uniform}(\{g_t\})\)\;
 \end{algorithm}
-The left process is \hlo{\textbf{virtual}}: it needs fresh data from \(P\) that
-we do not have. The right one is \hlo{\textbf{physical}}: every step can be
+The first, \autoref{alg:virtual-agg}, is \hlo{\textbf{virtual}}: it needs
+fresh data from \(P\) that we do not have. The second,
+\autoref{alg:bagging}, is \hlo{\textbf{physical}}: every step can be
 run with \(\mathcal{D}\) alone. \(\operatorname{Uniform}(\{g_t\})\) is the
 uniform blend of \autoref{sec:uniform-blending}, a vote for classification
 and an average for regression.

@@ -243,21 +243,37 @@ should minimize the (regularized)
     \Ein^{\bm{u}}(h) = \frac{1}{N} \sum_{n=1}^N \hlb{u_n} \cdot \err \bigl(
     y_n, h(\bm{x}_n) \bigr) .
 \]
-Two familiar algorithms adapt directly.
+Two familiar algorithms adapt directly. In both, \(\propto\) means
+\emph{up to a positive constant}: multiplying an objective by a positive
+number does not move its minimizer, so the \(\frac{1}{N}\) can be dropped or
+traded for \(C\).
 \begin{itemize}
     \item \textbf{SVM:} \(\Ein^{\bm{u}} \propto C \sum_{n=1}^N \hlb{u_n}
-        \errhat_{\mathrm{SVM}}\), solved by the dual QP. Each example now has
-        its own trade-off parameter \(C u_n\) in place of \(C\), and the
-        derivation of the soft-margin dual (\autoref{sec:soft-dual}) goes
-        through with \(C\) replaced by \(C u_n\) in the constraint for example
-        \(n\). So weighting is equivalent to an \textbf{adjusted upper bound}
-        \(0 \le \alpha_n \le C \hlb{u_n}\).
+        \errhat_{\mathrm{SVM}}\), solved by the dual QP. Here
+        \(\errhat_{\mathrm{SVM}}(s, y) = \max(1 - ys, 0)\) is the hinge error
+        of \autoref{sec:svm-as-reg}: at the optimum the slack \(\xi_n\)
+        equals \(\errhat_{\mathrm{SVM}}\), so soft-margin SVM minimizes
+        \(\frac{1}{2} \bm{w}^\top \bm{w} + C \sum_n
+        \errhat_{\mathrm{SVM}}\). The \(C \sum_n\) part is \(CN \cdot
+        \Ein\) with \(\err = \errhat_{\mathrm{SVM}}\); weighting puts
+        \(u_n\) inside the sum, and \(\frac{1}{2} \bm{w}^\top \bm{w}\) is the
+        regularizer. Each example now has its own trade-off parameter \(C
+        u_n\) in place of \(C\), and the derivation of the soft-margin dual
+        (\autoref{sec:soft-dual}) goes through with \(C\) replaced by \(C
+        u_n\) in the constraint for example \(n\). So weighting is equivalent
+        to an \textbf{adjusted upper bound} \(0 \le \alpha_n \le C
+        \hlb{u_n}\).
     \item \textbf{Logistic regression:} \(\Ein^{\bm{u}} \propto
         \sum_{n=1}^N \hlb{u_n} \err_{\mathrm{CE}}\), solved by SGD
-        (\autoref{def:sgd}). SGD follows the gradient of one example at a
-        time; if it \textbf{samples} \((\bm{x}_n, y_n)\) \textbf{with
-        probability proportional to} \(\hlb{u_n}\) instead of uniformly, the
-        expected step is the gradient of \(\Ein^{\bm{u}}\).
+        (\autoref{def:sgd}). Logistic regression minimizes \(\Ein =
+        \frac{1}{N} \sum_n \err_{\mathrm{CE}}\) with the cross-entropy error
+        \(\err_{\mathrm{CE}}(s, y) = \ln(1 + \exp(-ys))\)
+        (\autoref{sec:linmodels-binary}); weighting puts \(u_n\) inside the
+        sum, and dropping \(\frac{1}{N}\) gives the expression above.
+        SGD picks one example per step, so weighting is equivalent to
+        \textbf{sampling} \((\bm{x}_n, y_n)\) \textbf{with probability
+        proportional to} \(\hlb{u_n}\) instead of uniformly: a heavy example
+        is visited more often, as if it were copied \(u_n\) times.
 \end{itemize}
 
 \begin{moral}
@@ -416,16 +432,18 @@ and multiply \hlo{incorrect} \(\propto (1 - \epsilon_t)\); multiply
 \end{definition}
 
 \begin{itemize}
-    \item This is \hlp{equivalent} to the optimal re-weighting: multiplying
-        both rules by the same constant \(\sqrt{\epsilon_t (1 - \epsilon_t)}\)
-        turns \(\cdot \sfactor_t\) into \(\cdot (1 - \epsilon_t)\) and \(/
-        \sfactor_t\) into \(\cdot \epsilon_t\).
+    \item This is \hlp{equivalent} to the optimal re-weighting. What
+        matters is the ratio of the incorrect multiplier to the correct
+        one, since that ratio alone decides \(\epsilon_{t+1}\). Here it is
+        \[
+            \frac{\sfactor_t}{1 / \sfactor_t} = \sfactor_t^2 = \frac{1 -
+            \epsilon_t}{\epsilon_t} ,
+        \]
+        the same as the ratio \((1 - \epsilon_t) / \epsilon_t\) of the
+        optimal re-weighting.
     \item \(\sfactor_t \ge 1\) if and only if \(\epsilon_t \le
         \frac{1}{2}\). Its physical meaning: \hlo{scale up incorrect};
-        \green{scale down correct}, like what the Teacher does. A base
-        algorithm that minimizes weighted error achieves \(\epsilon_t \le
-        \frac{1}{2}\) as soon as \(\mathcal{H}\) is closed under negation (if
-        \(h\) has weighted error above \(\frac{1}{2}\), \(-h\) has it below).
+        \green{scale down correct}, like what the Teacher does.
 \end{itemize}
 
 \begin{moral}
@@ -452,15 +470,19 @@ and multiply \hlo{incorrect} \(\propto (1 - \epsilon_t)\); multiply
 \begin{itemize}
     \item We want \(g_1\) to be the `best' for \(\Ein\), the plain in-sample
         error, so \(u_n^{(1)} = \frac{1}{N}\).
-    \item For \(G(\bm{x})\):
+    \item For \(G(\bm{x})\): the open question is how to aggregate
+        \(g_1, \dots, g_T\).
         \begin{itemize}
             \item Uniform? But \(g_2\) is very bad for \(\Ein\) (\hlo{why?
                 :-)}). \(g_2\) was chosen for \(\bm{u}^{(2)}\), which puts
                 half of the weight on the few mistakes of \(g_1\); it gives
-                up much of the rest of \(\mathcal{D}\) to get those right, and
-                one full vote for it would undo much of what \(g_1\) achieved.
-            \item Linear, non-linear? \hlo{As you wish}: \(g_1, \dots, g_T\)
-                are known after the loop, and any blending of
+                up much of the rest of \(\mathcal{D}\) to get those right.
+                We already know \(g_2\) does badly on \(\Ein\), so giving it
+                the same one vote as \(g_1\) is not right: it would undo much
+                of what \(g_1\) achieved.
+            \item Linear, non-linear? So the \(g_t\) need different votes, by
+                a linear or a non-linear blend. \hlo{As you wish}: \(g_1,
+                \dots, g_T\) are known after the loop, and any blending of
                 \autoref{sec:linear-blending} could combine them.
         \end{itemize}
 \end{itemize}
@@ -488,9 +510,12 @@ and multiply \hlo{incorrect} \(\propto (1 - \epsilon_t)\); multiply
 \end{algorithm}
 
 \begin{itemize}
-    \item We wish a large \(\alpha_t\) for a `good' \(g_t\), which follows if
-        \(\alpha_t\) is a monotonic function of \(\sfactor_t\): \(\sfactor_t\)
-        grows as \(\epsilon_t\) falls.
+    \item We wish a large \(\alpha_t\) for a `good' \(g_t\). A good
+        \(g_t\) is one with a small \(\epsilon_t\), and a small \(\epsilon_t\)
+        means a large \(\sfactor_t = \sqrt{(1 - \epsilon_t)/\epsilon_t}\). So
+        good \(g_t\) \(\iff\) large \(\sfactor_t\), and taking \(\alpha_t\) to
+        be a monotonic (increasing) function of \(\sfactor_t\) gives the good
+        \(g_t\) a large \(\alpha_t\).
     \item The algorithm takes \(\alpha_t = \ln(\sfactor_t)\):
         \begin{itemize}
             \item \(\epsilon_t = \frac{1}{2} \Longrightarrow \sfactor_t = 1
@@ -558,7 +583,13 @@ validation set is needed.
         \(\sign(\sum_t \alpha_t g_t)\) with \(g_t \in \mathcal{H}\).
     \item The \hlr{first term can be small}: \(\Ein(G) = 0\) after \(T =
         O(\log N)\) iterations if \(\epsilon_t \le \epsilon < \frac{1}{2}\)
-        always (\autoref{thm:adaboost-ein} below).
+        always. Here \(\epsilon\) is a
+        fixed constant, the same for every \(t\): each round, \(\mathcal{A}\)
+        beats a coin flip by at least \(\frac{1}{2} - \epsilon\). Requiring
+        only \(\epsilon_t < \frac{1}{2}\) is not enough, since \(\epsilon_t\)
+        could creep up towards \(\frac{1}{2}\) and the gain per round could
+        vanish. A fixed \(\epsilon\) guarantees the same minimum gain every
+        round, which is what drives \(\Ein(G)\) to \(0\).
     \item The \hlb{second term can be small}: the overall \(\dvc\) grows
         ``slowly'' with \(T\), as \(T \log T\), so \(T = O(\log N)\) rounds
         cost little.
@@ -570,54 +601,6 @@ validation set is needed.
     \frac{1}{2})\), then (AdaBoost\(+\mathcal{A}\)) can be strong
     (\(\Ein = 0\) and \(\Eout\) small).
 \end{moral}
-
-\begin{theorem}\label{thm:adaboost-ein}
-    In \autoref{alg:adaboost}, \(\displaystyle \Ein^{0/1}(G) \le
-    \prod_{t=1}^T 2 \sqrt{\epsilon_t (1 - \epsilon_t)}\). Hence if
-    \(\epsilon_t \le \epsilon < \frac{1}{2}\) for all \(t\), then \(\Ein(G)
-    = 0\) once \(T > \ln N / \ln \bigl( 1 / 2\sqrt{\epsilon (1 - \epsilon)}
-    \bigr)\), which is \(O(\log N)\).
-\end{theorem}
-
-\begin{proof}
-    Since \(\sfactor_t = e^{\alpha_t}\), both update rules read
-    \[
-        u_n^{(t+1)} = u_n^{(t)} \exp \bigl( -\alpha_t y_n g_t(\bm{x}_n)
-        \bigr) ,
-    \]
-    because \(y_n g_t(\bm{x}_n) = -1\) on a mistake and \(+1\) otherwise. Starting
-    from \(u_n^{(1)} = \frac{1}{N}\) and writing \(s_n = \sum_{t=1}^T \alpha_t
-    g_t(\bm{x}_n)\),
-    \[
-        u_n^{(T+1)} = \frac{1}{N} \exp(-y_n s_n) .
-    \]
-    One round multiplies the total weight by a fixed factor: the incorrect
-    part \(\epsilon_t \sum_n u_n^{(t)}\) is multiplied by \(\sfactor_t\) and
-    the correct part \((1 - \epsilon_t) \sum_n u_n^{(t)}\) is divided by it,
-    so
-    \[
-        \sum_n u_n^{(t+1)} = \Bigl( \epsilon_t \sfactor_t + \frac{1 -
-        \epsilon_t}{\sfactor_t} \Bigr) \sum_n u_n^{(t)} = 2 \sqrt{\epsilon_t
-        (1 - \epsilon_t)} \sum_n u_n^{(t)} .
-    \]
-    \(G\) errs on example \(n\) only if \(y_n s_n \le 0\), and then
-    \(\exp(-y_n s_n) \ge 1\). Hence
-    \[
-        \Ein^{0/1}(G) \le \frac{1}{N} \sum_{n=1}^N \exp(-y_n s_n) =
-        \sum_{n=1}^N u_n^{(T+1)} = \prod_{t=1}^T 2 \sqrt{\epsilon_t (1 -
-        \epsilon_t)} \sum_{n=1}^N u_n^{(1)} ,
-    \]
-    and \(\sum_n u_n^{(1)} = 1\). The map \(\epsilon \mapsto \epsilon (1 -
-    \epsilon)\) increases on \([0, \frac{1}{2}]\) and equals \(\frac{1}{4}\)
-    at \(\frac{1}{2}\), so \(\epsilon_t \le \epsilon < \frac{1}{2}\) gives
-    each factor \(\le \rho = 2 \sqrt{\epsilon (1 - \epsilon)} < 1\) and
-    \(\Ein^{0/1}(G) \le \rho^T\). \(\Ein^{0/1}(G)\) is a multiple of
-    \(\frac{1}{N}\), so it is \(0\) as soon as \(\rho^T < \frac{1}{N}\),
-    i.e.\ \(T > \ln N / \ln(1/\rho)\).
-\end{proof}
-
-Each round removes a constant fraction of the bound, however weak the
-students are, as long as every one of them beats a coin flip by a margin.
 
 \begin{exercise}[Fun Time]
     According to \(\alpha_t = \ln(\sfactor_t)\), and \(\sfactor_t =
@@ -718,8 +701,7 @@ The numbers behind the frames:
     \item The later stumps keep chasing whatever is large: the circle on the
         right after \(t = 3\), the top cross after \(t = 4\). No \(g_t\) has
         \(\epsilon_t\) below \(0.23\), yet \(\Ein(G_t)\) drops to \(0\) at
-        \(t = 5\). It does not fall at every step, but
-        \autoref{thm:adaboost-ein}'s bound does.
+        \(t = 5\), though it does not fall at every step.
     \item The weights \(\alpha_t\) grow with \(t\) here because each
         \(\epsilon_t\) is a little smaller than the last.
 \end{itemize}
